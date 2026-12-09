@@ -2,14 +2,14 @@
   "source": "GasBuddy",
   "source_url": "https://www.gasbuddy.com/gasprices/wisconsin",
   "state": "Wisconsin",
-  "price_date": "12/08/26",
-  "scraped_at": "2026-12-09T00:07:14.923942+00:00",
+  "price_date": "12/09/26",
+  "scraped_at": "2026-12-09T12:07:15.333268+00:00",
   "statewide": {
     "current_avg": {
-      "regular": 3.095,
-      "mid_grade": 3.778,
-      "premium": 4.358,
-      "diesel": 5.235
+      "regular": 3.094,
+      "mid_grade": 3.774,
+      "premium": 4.345,
+      "diesel": 5.233
     },
     "low": {
       "regular": 2.83,
@@ -27,13 +27,13 @@
   "metros": {
     "Wausau": {
       "current_avg": {
-        "regular": 3.169,
+        "regular": 3.163,
         "premium": 4.584,
         "diesel": 5.274,
         "mid_grade": 4.127
       },
       "low": {
-        "regular": 3.13,
+        "regular": 3.1,
         "premium": 3.98,
         "diesel": 5.05,
         "mid_grade": 3.66
@@ -51,6 +51,16 @@
         "mid_grade": 10
       },
       "stations": [
+        {
+          "name": "Krist Oil",
+          "prices": {
+            "regular": 3.1,
+            "mid_grade": 4.69,
+            "premium": 4.99,
+            "diesel": 5.05
+          },
+          "address": "301 W Thomas St, Wausau"
+        },
         {
           "name": "Citgo",
           "prices": {
@@ -80,16 +90,6 @@
           "address": "320 W Thomas St, Wausau"
         },
         {
-          "name": "Krist Oil",
-          "prices": {
-            "regular": 3.13,
-            "mid_grade": 4.69,
-            "premium": 4.99,
-            "diesel": 5.05
-          },
-          "address": "301 W Thomas St, Wausau"
-        },
-        {
           "name": "BP",
           "prices": {
             "regular": 3.13,
@@ -109,6 +109,15 @@
           "address": "1122 Merrill Ave, Wausau"
         },
         {
+          "name": "Kwik Trip",
+          "prices": {
+            "regular": 3.13,
+            "premium": 4.41,
+            "diesel": 5.29
+          },
+          "address": "200 E Kent St, Wausau"
+        },
+        {
           "name": "Amoco",
           "prices": {
             "regular": 3.16,
@@ -117,27 +126,18 @@
             "diesel": 5.43
           },
           "address": "308 W Stewart Ave, Wausau"
-        },
-        {
-          "name": "Kwik Trip",
-          "prices": {
-            "regular": 3.16,
-            "premium": 4.36,
-            "diesel": 5.29
-          },
-          "address": "207 Central Bridge St, Wausau"
         }
       ]
     },
     "Stevens Point": {
       "current_avg": {
-        "regular": 3.231,
-        "premium": 4.52,
-        "diesel": 5.003,
-        "mid_grade": 3.849
+        "regular": 3.227,
+        "premium": 4.535,
+        "diesel": 5.007,
+        "mid_grade": 3.83
       },
       "low": {
-        "regular": 3.14,
+        "regular": 3.13,
         "premium": 4.34,
         "diesel": 4.85,
         "mid_grade": 3.71
@@ -145,16 +145,25 @@
       "high": {
         "regular": 3.65,
         "premium": 5.04,
-        "diesel": 5.04,
+        "diesel": 5.09,
         "mid_grade": 4.09
       },
       "station_count": {
         "regular": 15,
-        "premium": 11,
+        "premium": 13,
         "diesel": 11,
-        "mid_grade": 7
+        "mid_grade": 9
       },
       "stations": [
+        {
+          "name": "Mobil",
+          "prices": {
+            "regular": 3.13,
+            "mid_grade": 3.73,
+            "premium": 4.43
+          },
+          "address": "232 W Clark St, Stevens Point"
+        },
         {
           "name": "Shell",
           "prices": {
@@ -172,13 +181,6 @@
             "diesel": 5.02
           },
           "address": "3533 Stanley St, Stevens Point"
-        },
-        {
-          "name": "Mobil",
-          "prices": {
-            "regular": 3.19
-          },
-          "address": "232 W Clark St, Stevens Point"
         },
         {
           "name": "Amoco",
@@ -210,7 +212,9 @@
           "name": "BP",
           "prices": {
             "regular": 3.2,
-            "diesel": 5.04
+            "mid_grade": 3.8,
+            "premium": 4.8,
+            "diesel": 5.09
           },
           "address": "3209 Church St, Stevens Point"
         },
@@ -227,26 +231,26 @@
     },
     "Wisconsin Rapids": {
       "current_avg": {
-        "regular": 3.111,
-        "mid_grade": 3.933,
-        "premium": 4.388,
-        "diesel": 5.036
+        "regular": 3.107,
+        "mid_grade": 3.967,
+        "premium": 4.386,
+        "diesel": 5.032
       },
       "low": {
         "regular": 3.09,
-        "mid_grade": 3.73,
+        "mid_grade": 3.74,
         "premium": 4.19,
         "diesel": 5.02
       },
       "high": {
-        "regular": 3.19,
+        "regular": 3.13,
         "mid_grade": 4.13,
         "premium": 4.79,
         "diesel": 5.09
       },
       "station_count": {
         "regular": 16,
-        "mid_grade": 7,
+        "mid_grade": 6,
         "premium": 13,
         "diesel": 8
       },
@@ -324,10 +328,10 @@
     },
     "Marshfield": {
       "current_avg": {
-        "regular": 3.171,
-        "premium": 4.021,
-        "diesel": 5.215,
-        "mid_grade": 3.495
+        "regular": 3.167,
+        "premium": 4.018,
+        "diesel": 5.2,
+        "mid_grade": 3.487
       },
       "low": {
         "regular": 3.16,
@@ -353,9 +357,27 @@
           "prices": {
             "regular": 3.16,
             "premium": 3.96,
-            "diesel": 5.24
+            "diesel": 5.14
           },
           "address": "101 N Central Ave, Marshfield"
+        },
+        {
+          "name": "Weiler",
+          "prices": {
+            "regular": 3.16,
+            "mid_grade": 3.56,
+            "premium": 3.86,
+            "diesel": 5.14
+          },
+          "address": "600 N Central Ave, Marshfield"
+        },
+        {
+          "name": "BP",
+          "prices": {
+            "regular": 3.16,
+            "diesel": 5.24
+          },
+          "address": "539 S Central Ave, Marshfield"
         },
         {
           "name": "BP",
@@ -400,32 +422,15 @@
             "diesel": 5.14
           },
           "address": "1600 W McMillan St, Marshfield"
-        },
-        {
-          "name": "Kwik Trip",
-          "prices": {
-            "regular": 3.16,
-            "premium": 3.99,
-            "diesel": 5.24
-          },
-          "address": "4000 S Draxler Dr, Marshfield"
-        },
-        {
-          "name": "Amoco",
-          "prices": {
-            "regular": 3.17,
-            "diesel": 5.22
-          },
-          "address": "1304 S Central Ave, Marshfield"
         }
       ]
     },
     "Rhinelander": {
       "current_avg": {
-        "regular": 3.365,
+        "regular": 3.366,
         "mid_grade": 3.833,
         "premium": 4.505,
-        "diesel": 5.573
+        "diesel": 5.57
       },
       "low": {
         "regular": 3.19,
@@ -440,7 +445,7 @@
         "diesel": 6.46
       },
       "station_count": {
-        "regular": 11,
+        "regular": 12,
         "mid_grade": 3,
         "premium": 6,
         "diesel": 9
@@ -482,6 +487,14 @@
           "address": "255 E Courtney St, Rhinelander"
         },
         {
+          "name": "BP",
+          "prices": {
+            "regular": 3.39,
+            "diesel": 5.46
+          },
+          "address": "608 W Kemp St, Rhinelander"
+        },
+        {
           "name": "Krist",
           "prices": {
             "regular": 3.39,
@@ -506,22 +519,15 @@
             "diesel": 6.46
           },
           "address": "235 S Eisenhower Pkwy, Rhinelander"
-        },
-        {
-          "name": "Shell",
-          "prices": {
-            "regular": 3.41
-          },
-          "address": "308 S Courtney St, Rhinelander"
         }
       ]
     },
     "Merrill": {
       "current_avg": {
-        "regular": 3.059,
-        "diesel": 5.42,
-        "mid_grade": 3.857,
-        "premium": 4.27
+        "regular": 3.049,
+        "diesel": 5.401,
+        "mid_grade": 3.884,
+        "premium": 4.328
       },
       "low": {
         "regular": 2.92,
@@ -530,16 +536,16 @@
         "premium": 3.92
       },
       "high": {
-        "regular": 3.21,
+        "regular": 3.19,
         "diesel": 5.49,
         "mid_grade": 4.69,
         "premium": 4.99
       },
       "station_count": {
-        "regular": 15,
-        "diesel": 6,
-        "mid_grade": 4,
-        "premium": 8
+        "regular": 16,
+        "diesel": 7,
+        "mid_grade": 5,
+        "premium": 9
       },
       "stations": [
         {
@@ -552,11 +558,26 @@
           "address": "504 E 2nd St, Merrill"
         },
         {
+          "name": "BP",
+          "prices": {
+            "regular": 2.95
+          },
+          "address": "1201 Grand Ave, Merrill"
+        },
+        {
           "name": "Marathon",
           "prices": {
             "regular": 2.96
           },
           "address": "702 N Center Ave, Merrill"
+        },
+        {
+          "name": "Krist",
+          "prices": {
+            "regular": 2.99,
+            "diesel": 5.47
+          },
+          "address": "105 S Center Ave, Merrill"
         },
         {
           "name": "Cenex",
@@ -592,29 +613,14 @@
             "diesel": 5.49
           },
           "address": "3350 E Main St, Merrill"
-        },
-        {
-          "name": "Holiday",
-          "prices": {
-            "regular": 2.99
-          },
-          "address": "1312 W Main St, Merrill"
-        },
-        {
-          "name": "Krist",
-          "prices": {
-            "regular": 3.02,
-            "diesel": 5.47
-          },
-          "address": "105 S Center Ave, Merrill"
         }
       ]
     },
     "Mosinee": {
       "current_avg": {
-        "regular": 3.291,
-        "diesel": 5.272,
-        "premium": 4.606,
+        "regular": 3.286,
+        "diesel": 5.281,
+        "premium": 4.603,
         "mid_grade": 4.03
       },
       "low": {
@@ -625,7 +631,7 @@
       },
       "high": {
         "regular": 3.37,
-        "diesel": 5.39,
+        "diesel": 5.54,
         "premium": 4.89,
         "mid_grade": 4.14
       },
@@ -646,6 +652,15 @@
           "address": "4000 Rib Mountain Dr, Wausau"
         },
         {
+          "name": "Kwik Trip",
+          "prices": {
+            "regular": 3.19,
+            "premium": 4.39,
+            "diesel": 5.54
+          },
+          "address": "4701 Rib Mountain Dr, Rib Mountain"
+        },
+        {
           "name": "Pit Stop",
           "prices": {
             "regular": 3.21
@@ -653,13 +668,12 @@
           "address": "1621 County Rd, Mosinee"
         },
         {
-          "name": "Kwik Trip",
+          "name": "Krist Food Mart #91",
           "prices": {
-            "regular": 3.21,
-            "premium": 4.41,
-            "diesel": 5.39
+            "regular": 3.25,
+            "diesel": 5.17
           },
-          "address": "4701 Rib Mountain Dr, Rib Mountain"
+          "address": "711 S Grand Ave, Rothschild"
         },
         {
           "name": "BP",
@@ -668,14 +682,6 @@
             "premium": 4.76
           },
           "address": "1137 E Grand Ave, Rothschild"
-        },
-        {
-          "name": "Krist Food Mart #91",
-          "prices": {
-            "regular": 3.27,
-            "diesel": 5.17
-          },
-          "address": "711 S Grand Ave, Rothschild"
         },
         {
           "name": "Mobil",
@@ -696,26 +702,26 @@
           "address": "5603 Business US-51 S, Weston"
         },
         {
-          "name": "Shell",
+          "name": "BP",
           "prices": {
             "regular": 3.27,
-            "diesel": 5.15
+            "diesel": 5.27
           },
-          "address": "3001 Schofield Ave, Weston"
+          "address": "4005 Westview Blvd, Weston"
         }
       ]
     },
     "Antigo": {
       "current_avg": {
-        "regular": 3.237,
+        "regular": 3.232,
         "diesel": 5.364,
-        "mid_grade": 4.165,
-        "premium": 4.73
+        "mid_grade": 4.115,
+        "premium": 4.705
       },
       "low": {
         "regular": 3.17,
         "diesel": 5.34,
-        "mid_grade": 4.04,
+        "mid_grade": 3.94,
         "premium": 4.39
       },
       "high": {
@@ -738,6 +744,16 @@
             "diesel": 5.39
           },
           "address": "454 Us-45 N, Birnamwood"
+        },
+        {
+          "name": "Shell",
+          "prices": {
+            "regular": 3.19,
+            "mid_grade": 3.94,
+            "premium": 4.69,
+            "diesel": 5.35
+          },
+          "address": "709 S Superior St, Antigo"
         },
         {
           "name": "Kwik Trip",
@@ -784,23 +800,13 @@
             "regular": 3.25
           },
           "address": "738 Superior St, Antigo"
-        },
-        {
-          "name": "Shell",
-          "prices": {
-            "regular": 3.25,
-            "mid_grade": 4.04,
-            "premium": 4.79,
-            "diesel": 5.35
-          },
-          "address": "709 S Superior St, Antigo"
         }
       ]
     },
     "Eau Claire": {
       "current_avg": {
         "regular": 2.94,
-        "premium": 3.929,
+        "premium": 3.912,
         "diesel": 5.097,
         "mid_grade": 3.483
       },
@@ -898,35 +904,36 @@
     },
     "Green Bay": {
       "current_avg": {
-        "regular": 3.046,
-        "premium": 4.412,
-        "mid_grade": 3.893,
-        "diesel": 5.21
+        "regular": 3.04,
+        "premium": 4.341,
+        "mid_grade": 3.909,
+        "diesel": 5.142
       },
       "low": {
         "regular": 3.01,
-        "premium": 4.03,
-        "mid_grade": 3.53,
+        "premium": 4.01,
+        "mid_grade": 3.51,
         "diesel": 4.69
       },
       "high": {
-        "regular": 3.09,
+        "regular": 3.07,
         "premium": 4.99,
         "mid_grade": 4.69,
         "diesel": 5.59
       },
       "station_count": {
-        "regular": 16,
-        "premium": 12,
-        "mid_grade": 9,
-        "diesel": 8
+        "regular": 13,
+        "premium": 10,
+        "mid_grade": 7,
+        "diesel": 5
       },
       "stations": [
         {
           "name": "Marathon",
           "prices": {
             "regular": 3.01,
-            "mid_grade": 3.53
+            "mid_grade": 3.51,
+            "premium": 4.01
           },
           "address": "952 W Mason St, Green Bay"
         },
@@ -940,9 +947,17 @@
           "address": "1180 E Mason St, Green Bay"
         },
         {
+          "name": "Shell",
+          "prices": {
+            "regular": 3.02
+          },
+          "address": "1593 E Mason St, Green Bay"
+        },
+        {
           "name": "Marathon",
           "prices": {
             "regular": 3.03,
+            "mid_grade": 3.89,
             "premium": 4.49
           },
           "address": "610 E Walnut St, Green Bay"
@@ -974,29 +989,22 @@
           "address": "1233 Velp Ave, Green Bay"
         },
         {
-          "name": "Sunoco",
+          "name": "BP",
           "prices": {
-            "regular": 3.04,
-            "mid_grade": 4.19,
-            "premium": 4.99,
-            "diesel": 5.39
+            "regular": 3.05,
+            "mid_grade": 3.99,
+            "premium": 4.69,
+            "diesel": 4.69
           },
-          "address": "401 Mather St, Green Bay"
-        },
-        {
-          "name": "Shell",
-          "prices": {
-            "regular": 3.04
-          },
-          "address": "1593 E Mason St, Green Bay"
+          "address": "1828 Ashland  Ave, Green Bay"
         }
       ]
     },
     "Appleton": {
       "current_avg": {
-        "regular": 2.982,
-        "premium": 4.428,
-        "mid_grade": 3.683,
+        "regular": 2.978,
+        "premium": 4.396,
+        "mid_grade": 3.666,
         "diesel": 5.336
       },
       "low": {
@@ -1006,15 +1014,15 @@
         "diesel": 5.19
       },
       "high": {
-        "regular": 3.03,
+        "regular": 2.99,
         "premium": 5.49,
         "mid_grade": 3.89,
         "diesel": 5.69
       },
       "station_count": {
-        "regular": 18,
-        "premium": 17,
-        "mid_grade": 12,
+        "regular": 17,
+        "premium": 16,
+        "mid_grade": 11,
         "diesel": 7
       },
       "stations": [
@@ -1092,26 +1100,26 @@
     "Madison": {
       "current_avg": {
         "regular": 3.127,
-        "mid_grade": 3.962,
-        "premium": 4.554,
-        "diesel": 5.496
+        "mid_grade": 3.917,
+        "premium": 4.491,
+        "diesel": 5.479
       },
       "low": {
         "regular": 2.99,
-        "mid_grade": 3.39,
+        "mid_grade": 3.49,
         "premium": 3.99,
         "diesel": 5.19
       },
       "high": {
         "regular": 3.39,
-        "mid_grade": 4.99,
-        "premium": 5.69,
+        "mid_grade": 4.39,
+        "premium": 5.29,
         "diesel": 5.99
       },
       "station_count": {
         "regular": 16,
-        "mid_grade": 12,
-        "premium": 16,
+        "mid_grade": 10,
+        "premium": 14,
         "diesel": 9
       },
       "stations": [
@@ -1152,6 +1160,13 @@
           "address": "401 N 3rd St, Madison"
         },
         {
+          "name": "Amoco",
+          "prices": {
+            "regular": 3.09
+          },
+          "address": "1130 Williamson St, Madison"
+        },
+        {
           "name": "Capitol Petro Mart",
           "prices": {
             "regular": 3.09,
@@ -1160,15 +1175,6 @@
             "diesel": 5.49
           },
           "address": "2570 Rimrock Rd, Madison"
-        },
-        {
-          "name": "Kwik Trip",
-          "prices": {
-            "regular": 3.09,
-            "mid_grade": 3.39,
-            "premium": 4.29
-          },
-          "address": "2402 W Broadway, Madison"
         },
         {
           "name": "Speedway",
@@ -1387,16 +1393,16 @@
     },
     "Fond du Lac": {
       "current_avg": {
-        "regular": 3.006,
+        "regular": 3.004,
         "mid_grade": 3.661,
-        "premium": 4.319,
-        "diesel": 5.099
+        "premium": 4.31,
+        "diesel": 5.07
       },
       "low": {
-        "regular": 2.97,
+        "regular": 2.95,
         "mid_grade": 3.1,
         "premium": 3.97,
-        "diesel": 4.89
+        "diesel": 4.84
       },
       "high": {
         "regular": 3.09,
@@ -1407,10 +1413,19 @@
       "station_count": {
         "regular": 18,
         "mid_grade": 9,
-        "premium": 14,
+        "premium": 15,
         "diesel": 10
       },
       "stations": [
+        {
+          "name": "CITGO",
+          "prices": {
+            "regular": 2.95,
+            "mid_grade": 3.47,
+            "premium": 3.97
+          },
+          "address": "136 Scott St, Fond du Lac"
+        },
         {
           "name": "Marathon",
           "prices": {
@@ -1436,21 +1451,12 @@
           "address": "471 N Park Ave, Fond du Lac"
         },
         {
-          "name": "CITGO",
-          "prices": {
-            "regular": 2.97,
-            "mid_grade": 3.47,
-            "premium": 3.97
-          },
-          "address": "136 Scott St, Fond du Lac"
-        },
-        {
           "name": "BP",
           "prices": {
             "regular": 2.97,
             "mid_grade": 3.87,
             "premium": 4.57,
-            "diesel": 5.09
+            "diesel": 4.95
           },
           "address": "414 W Johnson St, Fond du Lac"
         },
@@ -1580,9 +1586,9 @@
     "Kenosha": {
       "current_avg": {
         "regular": 3.042,
-        "mid_grade": 3.86,
+        "mid_grade": 3.88,
         "premium": 4.399,
-        "diesel": 5.457
+        "diesel": 5.44
       },
       "low": {
         "regular": 2.94,
@@ -1598,9 +1604,9 @@
       },
       "station_count": {
         "regular": 18,
-        "mid_grade": 9,
+        "mid_grade": 7,
         "premium": 8,
-        "diesel": 3
+        "diesel": 4
       },
       "stations": [
         {
@@ -1641,7 +1647,7 @@
             "regular": 2.99,
             "mid_grade": 3.49,
             "premium": 3.99,
-            "diesel": 5.49
+            "diesel": 5.39
           },
           "address": "3708 60th St, Kenosha"
         },
@@ -1676,28 +1682,28 @@
     },
     "Oshkosh": {
       "current_avg": {
-        "regular": 3.083,
-        "premium": 4.544,
-        "mid_grade": 3.715,
-        "diesel": 5.12
+        "regular": 3.082,
+        "mid_grade": 3.783,
+        "premium": 4.503,
+        "diesel": 5.152
       },
       "low": {
         "regular": 3.08,
-        "premium": 3.88,
         "mid_grade": 3.32,
+        "premium": 3.88,
         "diesel": 4.99
       },
       "high": {
         "regular": 3.09,
-        "premium": 4.79,
         "mid_grade": 4.17,
+        "premium": 4.73,
         "diesel": 5.64
       },
       "station_count": {
         "regular": 15,
-        "premium": 10,
         "mid_grade": 6,
-        "diesel": 5
+        "premium": 9,
+        "diesel": 4
       },
       "stations": [
         {
@@ -1705,7 +1711,7 @@
           "prices": {
             "regular": 3.08,
             "mid_grade": 3.81,
-            "premium": 4.76
+            "premium": 4.7
           },
           "address": "222 Jackson St, Oshkosh"
         },
@@ -1731,10 +1737,7 @@
         {
           "name": "Mobil",
           "prices": {
-            "regular": 3.08,
-            "mid_grade": 3.68,
-            "premium": 4.73,
-            "diesel": 4.99
+            "regular": 3.08
           },
           "address": "415 W Murdock St, Oshkosh"
         },
@@ -1772,9 +1775,9 @@
     },
     "Racine": {
       "current_avg": {
-        "regular": 3.024,
+        "regular": 3.022,
         "mid_grade": 3.617,
-        "premium": 4.122
+        "premium": 4.15
       },
       "low": {
         "regular": 2.97,
@@ -1787,9 +1790,9 @@
         "premium": 4.29
       },
       "station_count": {
-        "regular": 9,
+        "regular": 8,
         "mid_grade": 6,
-        "premium": 5
+        "premium": 6
       },
       "stations": [
         {
@@ -1831,16 +1834,10 @@
         {
           "name": "Amoco",
           "prices": {
-            "regular": 2.99
+            "regular": 2.99,
+            "premium": 4.29
           },
           "address": "2418 Douglas Ave, Racine"
-        },
-        {
-          "name": "Taylor Auto Mart",
-          "prices": {
-            "regular": 3.04
-          },
-          "address": "1813 Taylor Ave, Racine"
         },
         {
           "name": "Neighborhood Pantry",
@@ -1856,6 +1853,15 @@
             "mid_grade": 3.79
           },
           "address": "1975 State St, Racine"
+        },
+        {
+          "name": "Marathon",
+          "prices": {
+            "regular": 3.09,
+            "mid_grade": 3.69,
+            "premium": 4.29
+          },
+          "address": "3024 Rapids Dr, Racine"
         }
       ]
     },
@@ -1957,9 +1963,9 @@
     },
     "Superior": {
       "current_avg": {
-        "regular": 3.079,
+        "regular": 3.073,
         "premium": 4.161,
-        "diesel": 5.218,
+        "diesel": 5.216,
         "mid_grade": 3.433
       },
       "low": {
@@ -1969,7 +1975,7 @@
         "mid_grade": 3.29
       },
       "high": {
-        "regular": 3.14,
+        "regular": 3.09,
         "premium": 5.19,
         "diesel": 5.44,
         "mid_grade": 3.52
@@ -1977,7 +1983,7 @@
       "station_count": {
         "regular": 15,
         "premium": 13,
-        "diesel": 13,
+        "diesel": 14,
         "mid_grade": 3
       },
       "stations": [
@@ -2056,10 +2062,10 @@
     },
     "Waukesha": {
       "current_avg": {
-        "regular": 2.999,
-        "premium": 4.239,
+        "regular": 2.994,
+        "premium": 4.238,
         "diesel": 5.508,
-        "mid_grade": 3.713
+        "mid_grade": 3.705
       },
       "low": {
         "regular": 2.93,
@@ -2077,7 +2083,7 @@
         "regular": 18,
         "premium": 16,
         "diesel": 9,
-        "mid_grade": 13
+        "mid_grade": 12
       },
       "stations": [
         {
@@ -2143,8 +2149,8 @@
           "name": "Amoco",
           "prices": {
             "regular": 2.97,
-            "mid_grade": 3.49,
-            "premium": 3.99,
+            "mid_grade": 3.47,
+            "premium": 3.97,
             "diesel": 5.29
           },
           "address": "400 Summit Ave, Waukesha"
@@ -2243,8 +2249,8 @@
     }
   },
   "summary": {
-    "as_of": "December 8, 2026",
-    "headline": "Wisconsin gas averages $3.10/gal",
-    "blurb": "Regular gas is averaging $3.10 a gallon across Wisconsin as of December 8, 2026, according to GasBuddy. AAA figures put the statewide average 11¢ lower than a week ago, 99¢ lower than a month ago, and 52¢ higher than a year ago. Drivers are finding the lowest metro average in Sheboygan ($2.93) and the highest in Rhinelander ($3.37)."
+    "as_of": "December 9, 2026",
+    "headline": "Wisconsin gas averages $3.09/gal",
+    "blurb": "Regular gas is averaging $3.09 a gallon across Wisconsin as of December 9, 2026, according to GasBuddy. AAA figures put the statewide average 11¢ lower than a week ago, 99¢ lower than a month ago, and 52¢ higher than a year ago. Drivers are finding the lowest metro average in Sheboygan ($2.93) and the highest in Rhinelander ($3.37)."
   }
 }
