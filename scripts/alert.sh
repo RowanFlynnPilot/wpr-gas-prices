@@ -74,8 +74,10 @@ if [ "$OK" = "true" ] && [ "$DEG" != "true" ]; then
   SUMMARY="$SUMMARY
 
 $PROBLEMS"
-  CAUSE="Which item is listed says where to look: AAA → their state page changed layout (parse_aaa); EIA → a renamed series code or missing EIA_API_KEY secret; a suspect city → GasBuddy's search matched somewhere else (check the address localities); data contract → run 'npm run test:widget' locally against the scraper's output; digest → the render step log; live site → the Pages deployment for this repo. The widget keeps showing the last good figures, dated, until this is fixed."
+  KIND=source
+  CAUSE="Which item is listed says where to look: AAA → the item says why: a line saying it refused the request (HTTP 403) means AAA is blocking the runner, anything else means their state page changed layout (parse_aaa); EIA → a renamed series code or missing EIA_API_KEY secret; a suspect city → GasBuddy's search matched somewhere else (check the address localities); data contract → run 'npm run test:widget' locally against the scraper's output; digest → the render step log; live site → the Pages deployment for this repo. The widget keeps showing the last good figures, dated, until this is fixed."
 elif [ "$OK" != "true" ]; then
+  KIND="gasbuddy-down aaa=$AAA"
   echo "GasBuddy scrape failed — alerting (aaa_updated=$AAA)."
   if [ "$AAA" = "true" ]; then
     SUMMARY="could not reach GasBuddy, so station and metro prices are carried forward from the last good run. AAA's statewide trend **did** refresh, so the widget's statewide numbers and blurb are current."
@@ -87,10 +89,12 @@ elif [ "$RL" = "true" ]; then
   # Cut short by GasBuddy's rate limit. The scraper stops on the first 429 with
   # a long Retry-After rather than retrying into the ban, so this can be a
   # near-complete run — say so instead of "mostly stale".
+  KIND=rate-limited
   echo "Rate-limited run ($FRESH/$TOTAL fresh, Retry-After ${RLWAIT}s) — alerting."
   SUMMARY="scraped $FRESH of $TOTAL cities before GasBuddy's Cloudflare rate-limited the GitHub Actions IP (Retry-After: ${RLWAIT}s). The scraper stopped there by design rather than retrying into the ban; the remaining $((TOTAL - FRESH)) carried forward from the previous run."
   CAUSE="This is the per-IP limit tripping, not a block — it usually means two full scrapes ran close together (a manual workflow_dispatch soon after the scheduled run, or cron drift bunching runs). It clears on its own; the next scheduled run is normally fine."
 else
+  KIND=degraded
   echo "Degraded run ($FRESH/$TOTAL fresh) — alerting."
   SUMMARY="only scraped $FRESH of $TOTAL cities fresh; the rest fell back to carried-forward (stale) prices, and the statewide average was recomputed mostly from stale data."
   CAUSE="Usually transient GasBuddy rate-limiting of the GitHub Actions IP. Often self-corrects on the next run."
@@ -102,12 +106,28 @@ Also needing a look:
 $PROBLEMS"
 fi
 
-BODY=$(printf '%s\n' \
-  "The scheduled gas-price update $SUMMARY" "" \
-  "Run: $RUN_URL" "" \
-  "$CAUSE This issue closes itself automatically after a healthy run." )
+# What is wrong, with the numbers taken out: the kind of failure plus which
+# problems are listed. An open issue is only commented on when this changes, so
+# a source that stays down for a week is one issue, not a comment every run
+# (#72 collected one per run, each saying nothing new).
+STATE="$KIND|$(printf '%s' "$PROBLEMS" | sed 's/ — this run:.*//; s/[0-9]//g' | tr '
+' ';')"
+MARK="<!-- state: $STATE -->"
+
+BODY=$(printf '%s
+'   "The scheduled gas-price update $SUMMARY" ""   "Run: $RUN_URL" ""   "$CAUSE This issue closes itself automatically after a healthy run." "" "$MARK")
 if [ -n "$EXISTING" ]; then
-  gh issue comment "$EXISTING" --body "Still unhealthy as of $(date -u +'%Y-%m-%d %H:%M UTC') ($GBTXT). Run: $RUN_URL"
+  LAST=$(gh issue view "$EXISTING" --json body,comments --jq '[.body] + (.comments | map(.body)) | join("
+")' | grep -o '<!-- state: .* -->' | tail -1)
+  if [ "$LAST" = "$MARK" ]; then
+    echo "Issue #$EXISTING already reports this; not repeating."
+  else
+    gh issue comment "$EXISTING" --body "$(printf '%s
+
+%s
+
+%s' "Still unhealthy as of $(date -u +'%Y-%m-%d %H:%M UTC'), and what is wrong has changed. The update $SUMMARY" "Run: $RUN_URL" "$MARK")"
+  fi
 else
   gh issue create --title "$TITLE" --body "$BODY"
 fi

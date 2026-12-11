@@ -53,8 +53,14 @@ Set-Location $ProjectRoot
 # surface -- and a healthy run closes it. Best-effort: alerting must never mask
 # the real failure.
 $AlertTitle = "Local gas-price runner failing"
+# Set once this run has filed an alert, so the "healthy" close at the end of the
+# script cannot close it again a minute later (#73 and #74 were opened and
+# closed by the same run, which hid a source that had been down for days).
+$script:AlertFiled = $false
+
 function Publish-FailureAlert {
     param([string]$Reason)
+    $script:AlertFiled = $true
     try {
         if (-not (Get-Command gh -ErrorAction SilentlyContinue)) { return }
         $stamp = Get-Date -Format 'yyyy-MM-dd HH:mm'
@@ -99,6 +105,7 @@ function Publish-GhBody {
 }
 
 function Close-FailureAlert {
+    if ($script:AlertFiled) { return }
     try {
         if (-not (Get-Command gh -ErrorAction SilentlyContinue)) { return }
         $existing = gh issue list --state open --search "$AlertTitle in:title" --json number --jq ".[0].number"

@@ -205,6 +205,9 @@
   .wpr-ladder-row { display:grid; grid-template-columns:92px 1fr 62px; align-items:center; gap:10px; padding:4px 0; border-bottom:1px solid var(--rule-light); font-size:12px; }
   .wpr-ladder-row:last-child { border-bottom:0; }
   .wpr-ladder-label { color:var(--ink-mid); font-weight:500; }
+  .wpr-ladder-c { white-space:nowrap; }
+  .wpr-ladder-src { font-size:10.5px; font-weight:600; letter-spacing:.03em; color:var(--ink-faint); margin-left:4px; }
+  .wpr-ladder-src.stale { color:#8a5a00; display:block; margin-left:0; white-space:nowrap; }
   .wpr-ladder-track { position:relative; height:12px; background:linear-gradient(var(--rule), var(--rule)) var(--zero) 0 / 1px 100% no-repeat; }
   .wpr-ladder-bar { position:absolute; top:1px; bottom:1px; border-radius:3px; }
   .wpr-ladder-bar.up { background:#d9644f; } .wpr-ladder-bar.down { background:var(--accent); } .wpr-ladder-bar.flat { background:var(--rule); }
@@ -412,7 +415,7 @@
   </div>
 </noscript>
 <!-- Shared, unit-tested logic. Bump ?v= whenever its API changes (see the file's header). -->
-<script src="./widget-logic.js?v=12"></script>
+<script src="./widget-logic.js?v=13"></script>
 <script src="./wi-outline.js?v=1"></script>
 <script>
 (function() {
@@ -785,6 +788,11 @@
     const us = activeFuel === 'regular' ? contextData?.national_regular : null;
     if (typeof us === 'number') pts.push({ code: 'U.S.', name: 'U.S. average', price: us, other: true });
     if (pts.length < 3 || typeof wi !== 'number') return '';
+    // AAA's figures for every state: dated once they are more than a few days
+    // old, dropped once they are too old to set beside today's prices.
+    const nbAge = L.aaaAge(data?.neighbors, data?.price_date);
+    if (nbAge == null || nbAge > L.AAA_KEEP_DAYS) return '';
+    const nbAsOf = nbAge > L.AAA_FRESH_DAYS ? L.shortDate(historyKeyTime(data.neighbors.as_of)) : '';
     pts.sort((a, b) => a.price - b.price);
     const H = 92, Lp = 26, Rp = 26, cy = 46, fs = 11.5;
     const lo = pts[0].price, hi = pts[pts.length - 1].price, span = (hi - lo) || 0.1;
@@ -810,13 +818,14 @@
     const statePts = pts.filter(p => !p.other);
     const cheaper = statePts.filter(p => !p.me && p.price < wi - 0.005).map(p => p.code);
     // Say it plainly when Wisconsin is at either end of its neighbors.
-    const rank = !cheaper.length ? ' · Wisconsin is the cheapest'
-      : statePts.every(p => p.me || p.price < wi - 0.005) ? ' · Wisconsin is the priciest'
+    const was = nbAsOf ? 'was' : 'is';
+    const rank = !cheaper.length ? ` · Wisconsin ${was} the cheapest`
+      : statePts.every(p => p.me || p.price < wi - 0.005) ? ` · Wisconsin ${was} the priciest`
       : ` · ${cheaper.join(' and ')} cheaper`;
     const aria = `${fuelLabel(activeFuel)} averages from AAA: ` + pts.filter(p => !p.other).map(p => `${p.name} ${money2(p.price)}`).join(', ') + '.';
     return `
       <div class="wpr-border">
-        <div class="wpr-map-rank-h">Wisconsin and its neighbors · AAA averages${rank}</div>
+        <div class="wpr-map-rank-h">Wisconsin and its neighbors · AAA averages${nbAsOf ? ` <span class="wpr-ladder-src stale" style="display:inline">as of ${nbAsOf}</span>` : ''}${rank}</div>
         <svg viewBox="0 0 ${W} ${H}" class="wpr-strip-svg" role="img" aria-label="${esc(aria)}">${svg}</svg>
         ${typeof us === 'number' ? '<div class="wpr-border-note">Hollow dot: U.S. average from the EIA weekly survey, a different method from AAA\'s.</div>' : ''}
       </div>`;
@@ -846,9 +855,14 @@
   function methodMark(X, t0, t1, T, H, B, fs) {
     const t = methodT();
     if (t == null || t <= t0 || t > t1) return '';
-    const x = X(t).toFixed(1);
-    return `<line x1="${x}" x2="${x}" y1="${T}" y2="${H - B}" class="wpr-method-line"/>`
-      + `<text x="${(+x + 4).toFixed(1)}" y="${H - B - 5}" class="wpr-tr-note wpr-tr-halo" style="font-size:${fs - 1.5}px">in-town prices from here</text>`;
+    const x = X(t).toFixed(1), words = 'in-town prices from here';
+    // Left of the line once the right side is too short to hold the words (the
+    // end of the line, its dot and its labels live there); no words at all when
+    // neither side has room, rather than over the price scale.
+    const w = textW(words, fs - 1.5, 400);
+    const right = +x + 4 + w <= X(t1) - 14, left = !right && +x - 4 - w >= X(t0) + 2;
+    return `<line x1="${x}" x2="${x}" y1="${T}" y2="${H - B}" class="wpr-method-line"><title>${words}</title></line>`
+      + (right || left ? `<text x="${(+x + (left ? -4 : 4)).toFixed(1)}" y="${H - B - 5}" text-anchor="${left ? 'end' : 'start'}" class="wpr-tr-note wpr-tr-halo" style="font-size:${fs - 1.5}px">${words}</text>` : '');
   }
 
   function statewideSeries(fuel) {
@@ -987,15 +1001,11 @@
     svg.addEventListener('blur', hide);
   }
 
-  // AAA's statewide table as change-since bars around zero (AAA vs AAA, so the
-  // comparison is internally consistent even though the header is GasBuddy).
+  // Change-since bars around zero. Which source each row comes from is decided
+  // in L.changeLadder(): WPR's own daily tracking where it reaches, AAA for the
+  // year (and to fill a period WPR can't cover yet) while AAA is current.
   function buildChangeLadder() {
-    const now = aaaPeriodValue('current', activeFuel);
-    if (now == null) return '';
-    const rows = [['yesterday', 'Yesterday'], ['week_ago', 'A week ago'], ['month_ago', 'A month ago'], ['year_ago', 'A year ago']]
-      .map(([k, label]) => ({ label, then: aaaPeriodValue(k, activeFuel) }))
-      .filter(r => r.then != null)
-      .map(r => ({ ...r, c: Math.round((now - r.then) * 100) }));
+    const rows = L.changeLadder({ series: sameMethod(statewideSeries(activeFuel)), aaa: data?.aaa, fuel: activeFuel, todayKey: data?.price_date });
     if (!rows.length) return '';
     const maxC = Math.max(...rows.map(r => Math.abs(r.c)), 1);
     // Zero sits at the edge when every change has the same sign, so the bars use
@@ -1008,14 +1018,14 @@
       const text = r.c === 0 ? 'no change' : `${r.c > 0 ? '+' : '−'}${L.centsText(r.c / 100)}`;
       return `
         <div class="wpr-ladder-row">
-          <span class="wpr-ladder-label" title="AAA average then: ${money2(r.then)}">${r.label}</span>
+          <span class="wpr-ladder-label" title="${r.source === 'aaa' ? 'AAA average' : 'WPR statewide average'} then: ${money2(r.then)}">${r.label}${r.source === 'aaa' ? ` <span class="wpr-ladder-src${r.asOf ? ' stale' : ''}">AAA${r.asOf ? ' · as of ' + r.asOf : ''}</span>` : ''}</span>
           <span class="wpr-ladder-track" style="--zero:${zero}%"><i class="wpr-ladder-bar ${cls}" style="${r.c >= 0 ? `left:${zero}%;transform-origin:left` : `right:${100 - zero}%;transform-origin:right`};width:${w}%"></i></span>
           <span class="wpr-ladder-c ${cls}-color">${text}</span>
         </div>`;
     }).join('');
     return `
       <div class="wpr-ladder">
-        <div class="wpr-map-rank-h">Change in AAA's statewide average since…</div>
+        <div class="wpr-map-rank-h">Change in the statewide average since…</div>
         ${html}
       </div>`;
   }
@@ -1293,7 +1303,10 @@
     svg += `<path d="${lp}" class="wpr-tr-line wpr-draw" pathLength="1"/>`;
     if (story.leadIsWI) svg += methodMark(X, start, end, T, H, B, fs);
     // The window's sharpest seven-day move, when it is big enough to be news.
-    const sharp = story.leadIsWI && !methodIsNew() ? L.sharpestWeek(wiNow) : null;
+    // Not from under two months of readings: the "sharpest week" of a three-week
+    // series is whatever happened, not news.
+    const deepEnough = wiNow.length >= 2 && wiNow[wiNow.length - 1].t - wiNow[0].t >= 60 * DAY_MS;
+    const sharp = story.leadIsWI && deepEnough ? L.sharpestWeek(wiNow) : null;
     let sharpSince = null;
     if (sharp && Math.abs(sharp.change) >= 0.10) {
       const fullWI = sameMethod((getWIEntries(activeFuel) || []).map(e => ({ t: e.date.getTime(), price: e.price })));
@@ -1317,7 +1330,8 @@
     const lowText = `Low ${money2(story.low.price)} · ${L.shortDate(story.low.t)}`;
     // Whichever side of the point has room: never over the y-axis labels or into the gutter.
     const lowLeft = lx + 9 + textW(lowText, fs, 400) > W - R && lx - 9 - textW(lowText, fs, 400) >= Lp;
-    if (!fresh) svg += `<circle cx="${lx.toFixed(1)}" cy="${ly.toFixed(1)}" r="4" class="wpr-tr-lowdot"/>`
+    // Not when the low is today's reading either: the end label already marks it.
+    if (!fresh && story.low.t !== story.last.t) svg += `<circle cx="${lx.toFixed(1)}" cy="${ly.toFixed(1)}" r="4" class="wpr-tr-lowdot"/>`
       + `<text x="${(lowLeft ? lx - 9 : lx + 9).toFixed(1)}" y="${(ly + 4).toFixed(1)}" text-anchor="${lowLeft ? 'end' : 'start'}" class="wpr-tr-note" style="font-size:${fs}px">${lowText}</text>`;
 
     // End labels, nudged apart when the two lines finish close together.
@@ -1688,7 +1702,7 @@
     const metros = data?.metros || {};
     if (!metros[fillCity]) fillCity = metros.Wausau ? 'Wausau' : Object.keys(metros)[0];
     const vehicle = L.VEHICLES.find(v => v.key === fillVehicle) || L.VEHICLES[1];
-    const f = L.fillUp({ metros, history: historyData, aaa: data?.aaa, city: fillCity, fuel: activeFuel, gallons: vehicle.gallons });
+    const f = L.fillUp({ metros, history: historyData, aaa: (L.aaaAge(data?.aaa, data?.price_date) ?? 99) <= L.AAA_FRESH_DAYS ? data?.aaa : null, city: fillCity, fuel: activeFuel, gallons: vehicle.gallons });
     if (!f) return '';
     const vBtns = L.VEHICLES.map(v =>
       `<button type="button" class="wpr-fill-veh ${v.key === vehicle.key ? 'active' : ''}" aria-pressed="${v.key === vehicle.key}" data-vehicle="${v.key}">${v.label}<span>${v.gallons} gal</span></button>`

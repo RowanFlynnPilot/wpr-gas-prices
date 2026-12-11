@@ -32,10 +32,12 @@ The scraper pulls from the cloud — no proxies, no paid services beyond a free 
 1. **GasBuddy** — per-city station prices and names for 22 Wisconsin cities, via
    GasBuddy's GraphQL API. Uses `curl_cffi` (Chrome impersonation) to fetch like a
    real browser, so no proxy is required.
-2. **AAA** — Wisconsin's statewide price trend (today / yesterday / week / month /
-   year, all fuels), from AAA's public state page. GasBuddy gives the live station
-   detail; AAA gives the historical trend. AAA is fetched **independently**, so it
-   keeps updating even on days GasBuddy can't be reached. The same AAA pages also
+2. **AAA** — the statewide **year-ago** comparison, from AAA's public state page.
+   Day, week and month changes come from WPR's own daily record of the GasBuddy
+   average, so they don't depend on AAA being reachable. When AAA stops updating
+   (it refused our requests from Dec. 4, 2026) its figures are shown with their
+   date for two weeks and then dropped, never passed off as current. AAA is
+   fetched **independently** of GasBuddy. The same AAA pages also
    supply the widget's **"Across the border"** strip (Minnesota, Iowa, Illinois,
    Michigan vs. Wisconsin).
 3. **EIA** (U.S. Energy Information Administration) — weekly Midwest fuel-price
@@ -82,7 +84,7 @@ attention" for the cloud run), and closed again after the next healthy run. Task
 Scheduler hides the console, so the issue is how a local problem reaches you.
 
 **Story nudges:** when the statewide average moves enough to be newsworthy (5¢+ in a
-day or 10¢+ in a week, per AAA), a GitHub issue titled **"Fuel Watch: notable
+day or 10¢+ in a week, by WPR's own daily tracking), a GitHub issue titled **"Fuel Watch: notable
 gas-price move"** appears with a ready-to-quote sentence. If it's still open when the
 figure changes by 5¢ or more, the new figure is added as a comment, so a bigger move
 can never be swallowed by an unread issue — but a cent or two of daily drift stays

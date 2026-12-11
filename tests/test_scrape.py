@@ -334,25 +334,54 @@ def test_compute_statewide_defaults_weight_when_count_missing():
 
 def test_build_summary_full():
     data = {
-        "price_date": "06/04/26",
+        "price_date": "06/04/26", "method": s.PRICE_METHOD,
         "statewide": {"current_avg": {"regular": 3.92}},   # GasBuddy headline number
-        "aaa": {                                            # AAA-internal trend
+        "aaa": {                                            # AAA: year-ago only
+            "as_of": "06/04/26",
             "current": {"regular": 4.07}, "week_ago": {"regular": 4.33},
             "month_ago": {"regular": 4.37}, "year_ago": {"regular": 2.97},
         },
         "metros": {"Madison": _city(3.68), "Wausau": _city(4.41)},
     }
-    out = s.build_summary(data)
+    hist = _synth_history("06/03/26", 40, 4.30, overrides={"05/28/26": 4.18})
+    out = s.build_summary(data, hist)
     assert out["as_of"] == "June 4, 2026"
     assert out["headline"] == "Wisconsin gas averages $3.92/gal"
     b = out["blurb"]
     assert "averaging $3.92 a gallon across Wisconsin" in b
     assert "according to GasBuddy" in b
-    assert "AAA figures put the statewide average" in b
-    assert "26¢ lower than a week ago" in b       # 4.07 vs 4.33 (AAA-internal)
-    assert "$1.10 higher than a year ago" in b    # 4.07 vs 2.97 -> dollars, not "110¢"
+    # Week and month come from WPR's own history of the headline figure.
+    assert "That is 26¢ lower than a week ago and 38¢ lower than a month ago, by WPR's daily tracking." in b
+    assert "AAA puts the statewide average $1.10 higher than a year ago." in b   # dollars, not "110¢"
     assert "lowest metro average in Madison ($3.68)" in b
     assert "highest in Wausau ($4.41)" in b
+
+
+def test_build_summary_drops_a_stale_aaa_year_and_other_method_history():
+    data = {
+        "price_date": "12/10/26", "method": 2,
+        "statewide": {"current_avg": {"regular": 3.08}},
+        "aaa": {"as_of": "12/04/26", "current": {"regular": 3.16}, "year_ago": {"regular": 2.63}},
+        "metros": {"Madison": _city(3.0)},
+    }
+    hist = {"12/03/26": {"statewide": {"regular": 3.16}, "method": 2},
+            "11/10/26": {"statewide": {"regular": 3.75}}}            # old method: never compared
+    b = s.build_summary(data, hist)["blurb"]
+    assert "That is 8¢ lower than a week ago, by WPR's daily tracking." in b
+    assert "month ago" not in b and "AAA" not in b
+    # AAA back within its three-day limit: the year-ago leg returns.
+    data["aaa"]["as_of"] = "12/08/26"
+    assert "AAA puts the statewide average 53¢ higher than a year ago." in s.build_summary(data, hist)["blurb"]
+
+
+def test_history_reading_takes_the_nearest_day_within_slack():
+    hist = {"06/01/26": {"statewide": {"regular": 3.10}, "method": 2},
+            "05/27/26": {"statewide": {"regular": 3.00}, "method": 2},
+            "05/26/26": {"statewide": {"regular": 2.90}, "method": 2}}
+    assert s.history_reading(hist, "06/04/26", 7, method=2) == 3.00     # 8 days back, nearest
+    assert s.history_reading(hist, "06/04/26", 1, 0, method=2) is None  # no reading yesterday
+    assert s.history_reading(hist, "06/04/26", 7, method=1) is None     # other method
+    assert s.history_reading(hist, "bad", 7) is None
 
 
 def test_build_summary_no_trend_without_aaa():
@@ -362,7 +391,7 @@ def test_build_summary_no_trend_without_aaa():
         "metros": {"Madison": _city(3.50)},  # one metro -> no metro clause; no aaa -> no trend
     }
     out = s.build_summary(data)
-    assert "AAA figures" not in out["blurb"]
+    assert "AAA" not in out["blurb"] and "tracking" not in out["blurb"]
     assert "metro average" not in out["blurb"]
     assert out["blurb"].endswith("according to GasBuddy.")
 
@@ -473,31 +502,43 @@ def test_build_summary_includes_extreme_clause():
 # detect_notable_move — the story nudge
 # ---------------------------------------------------------------------------
 
+def _move_data(cur, price_date="06/10/26"):
+    return {"price_date": price_date, "method": s.PRICE_METHOD,
+            "statewide": {"current_avg": {"regular": cur}}}
+
+
+def _move_hist(**days):
+    return {k.replace("_", "/"): {"statewide": {"regular": v}, "method": s.PRICE_METHOD}
+            for k, v in days.items()}
+
+
 def test_detect_notable_move_week_jump():
-    aaa = {"current": {"regular": 3.97}, "week_ago": {"regular": 3.85}}
-    move = s.detect_notable_move(aaa)
+    move = s.detect_notable_move(_move_data(3.97), _move_hist(**{"06_03_26": 3.85, "06_09_26": 3.95}))
     assert move["period"] == "week"
     assert move["delta"] == 0.12
     assert "jumped 12¢ in the past week" in move["text"]
     assert "$3.85 -> $3.97" in move["text"]
+    assert s.parse_nudge_text(move["text"]) == {"period": "week", "cents": 12, "up": True} or         s.parse_nudge_text(move["text"])   # the sentence stays readable by the nudge check
 
 
 def test_detect_notable_move_bigger_day_drop_beats_qualifying_week():
-    aaa = {"current": {"regular": 3.60},
-           "yesterday": {"regular": 3.72},
-           "week_ago": {"regular": 3.70}}
-    move = s.detect_notable_move(aaa)
+    move = s.detect_notable_move(_move_data(3.60), _move_hist(**{"06_09_26": 3.72, "06_03_26": 3.70}))
     assert move["period"] == "day"
     assert move["delta"] == -0.12
     assert "dropped 12¢ since yesterday" in move["text"]
 
 
-def test_detect_notable_move_none_below_thresholds_or_without_aaa():
-    aaa = {"current": {"regular": 3.90}, "yesterday": {"regular": 3.87},
-           "week_ago": {"regular": 3.82}}
-    assert s.detect_notable_move(aaa) is None
-    assert s.detect_notable_move({}) is None
-    assert s.detect_notable_move(None) is None
+def test_detect_notable_move_none_below_thresholds_or_without_history():
+    hist = _move_hist(**{"06_09_26": 3.87, "06_03_26": 3.82})
+    assert s.detect_notable_move(_move_data(3.90), hist) is None
+    assert s.detect_notable_move(_move_data(3.90), {}) is None
+    assert s.detect_notable_move({}, hist) is None
+    assert s.detect_notable_move(None, hist) is None
+    # "Yesterday" means yesterday: a reading two days back is not a day move.
+    assert s.detect_notable_move(_move_data(3.90), _move_hist(**{"06_08_26": 3.70})) is None
+    # A reading sampled the old way is never compared.
+    old = {"06/09/26": {"statewide": {"regular": 3.50}}}
+    assert s.detect_notable_move(_move_data(3.90), old) is None
 
 
 # ---------------------------------------------------------------------------
@@ -608,8 +649,8 @@ def test_main_refreshes_aaa_when_gasbuddy_fails(tmp_path, monkeypatch):
     assert live["scraped_at"] == "2026-07-27T18:24:37+00:00"
     assert live["statewide"]["current_avg"]["regular"] == 3.823
     assert set(live["metros"]) == {"Wausau", "Madison"}
-    # The blurb quotes AAA's legs, so it must be rebuilt against the fresh AAA.
-    assert "8¢ higher than a week ago" in live["summary"]["blurb"]
+    # The blurb quotes AAA's year-ago leg, so it must be rebuilt against the fresh AAA.
+    assert "AAA puts the statewide average $1.01 higher than a year ago." in live["summary"]["blurb"]
 
     status = json.loads((tmp_path / "scrape_status.json").read_text(encoding="utf-8"))
     assert status["gasbuddy_success"] is False

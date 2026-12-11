@@ -194,11 +194,21 @@ test('trendStory: Wisconsin leads, at a six-month high, with the Midwest gap', (
 });
 
 test('trendStory: never claims a 12-month high from a shorter history', () => {
-  const wi = ser('2026-04-26', [4.33, 4.6, 5.0]);
+  const wi = ser('2026-04-26', [4.33, 4.6, 5.0], 45);
   const s = L.trendStory(wi, [], 364, 'regular');
   assert.equal(s.headline, 'Wisconsin regular gas is at its highest since Apr 26');
   assert.equal(s.gap, null);
   assert.equal(s.dek, 'Up 67¢ since Apr 26.');
+});
+
+test('trendStory: under two months of readings is a change, not a record', () => {
+  // Three weeks after the 2026-11-21 change of method the tab read "at its
+  // lowest since Nov 21", which only named the day in-town tracking began.
+  const wi = ser('2026-11-21', [3.43, 3.2, 3.08], 9);
+  const s = L.trendStory(wi, ser('2026-11-23', [3.3, 3.17], 14), 182, 'regular');
+  assert.equal(s.headline, 'Wisconsin regular gas is down 35¢ since Nov 21');
+  assert.equal(s.isLow, false);
+  assert.equal(s.dek, 'Running 9¢ below the Midwest average.');
 });
 
 test('trendStory: falling-but-not-a-low says the move and names the low', () => {
@@ -209,7 +219,7 @@ test('trendStory: falling-but-not-a-low says the move and names the low', () => 
 });
 
 test('trendStory: falls back to the Midwest when Wisconsin history is missing', () => {
-  const s = L.trendStory(null, ser('2026-01-05', [3.0, 2.8, 2.5], 7), 182, 'premium');
+  const s = L.trendStory(null, ser('2026-01-05', [3.0, 2.8, 2.5], 35), 182, 'premium');
   assert.equal(s.leadIsWI, false);
   assert.match(s.headline, /^Midwest premium is at its/);
   assert.equal(s.gap, null);
@@ -396,4 +406,35 @@ test('sampling method: no comparison spans a change of method', () => {
   // Old-method history keeps comparing among itself; one method means no break.
   assert.equal(L.previousReading(h, '11/20/26', 'statewide', 'regular').key, '11/19/26');
   assert.equal(L.methodSince({ '11/19/26': {}, '11/20/26': {} }), null);
+});
+
+test('changeLadder: WPR tracking first, AAA only while current, a stale year dated then dropped', () => {
+  const day = 864e5, t = k => L.historyKeyTime(k);
+  // 20 daily in-town readings ending 12/10/26, falling a cent a day from $3.27.
+  const series = Array.from({ length: 20 }, (_, i) => ({ t: t('12/10/26') - (19 - i) * day, price: +(3.27 - i * 0.01).toFixed(2) }));
+  const aaa = as_of => ({ as_of, current: { regular: 3.16 }, yesterday: { regular: 3.16 },
+    week_ago: { regular: 3.27 }, month_ago: { regular: 4.15 }, year_ago: { regular: 2.63 } });
+  const rows = a => plain(L.changeLadder({ series, aaa: a, fuel: 'regular', todayKey: '12/10/26' }));
+
+  // AAA frozen six days ago (the 2026-12-04 block): nothing of its week/month
+  // survives, the year is kept but dated, and the month has no source at all.
+  assert.deepEqual(rows(aaa('12/04/26')), [
+    { key: 'yesterday', label: 'Yesterday', c: -1, then: 3.09, source: 'wpr' },
+    { key: 'week_ago', label: 'A week ago', c: -7, then: 3.15, source: 'wpr' },
+    { key: 'year_ago', label: 'A year ago', c: 53, then: 2.63, source: 'aaa', asOf: 'Dec 4' },
+  ]);
+  // AAA current: it fills the month WPR's 20 days can't reach, and the year is undated.
+  assert.deepEqual(rows(aaa('12/09/26')).map(r => [r.key, r.source, r.c, r.asOf]), [
+    ['yesterday', 'wpr', -1, undefined], ['week_ago', 'wpr', -7, undefined],
+    ['month_ago', 'aaa', -99, undefined], ['year_ago', 'aaa', 53, undefined],
+  ]);
+  // More than a fortnight stale, or absent: WPR rows only.
+  assert.deepEqual(rows(aaa('11/20/26')).map(r => r.key), ['yesterday', 'week_ago']);
+  assert.deepEqual(rows(undefined).map(r => r.key), ['yesterday', 'week_ago']);
+  // A missed day: no "yesterday" row rather than a two-day change under that name.
+  const gap = series.filter(p => p.t !== t('12/09/26'));
+  assert.deepEqual(plain(L.changeLadder({ series: gap, aaa: undefined, fuel: 'regular', todayKey: '12/10/26' })).map(r => r.key), ['week_ago']);
+  assert.deepEqual(plain(L.changeLadder({ series: [], aaa: aaa('12/10/26'), fuel: 'regular', todayKey: '12/10/26' })).map(r => r.source), ['aaa', 'aaa', 'aaa', 'aaa']);
+  assert.equal(L.aaaAge({ as_of: '12/04/26' }, '12/10/26'), 6);
+  assert.equal(L.aaaAge({}, '12/10/26'), null);
 });

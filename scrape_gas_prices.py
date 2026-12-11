@@ -471,6 +471,21 @@ def parse_aaa(html: str) -> dict:
     return result if result.get("current", {}).get("regular") else {}
 
 
+# Why this run's AAA fetch failed, for the alert. "Stale for 4 days" alone sent
+# people looking for a layout change when the log said HTTP 403 (2026-12-04).
+FETCH_ERRORS: dict[str, str] = {}
+
+
+def describe_fetch_error(e: Exception) -> str:
+    """A short reason for a failed fetch: 'refused the request (HTTP 403)' etc."""
+    code = getattr(getattr(e, "response", None), "status_code", None)
+    if code in (401, 403, 429):
+        return f"AAA refused the request (HTTP {code}) - the runner is being blocked, the page has not changed"
+    if code:
+        return f"HTTP {code}"
+    return type(e).__name__
+
+
 def scrape_aaa() -> dict:
     """Fetch AAA's Wisconsin page and parse the statewide comparison table.
 
@@ -486,6 +501,7 @@ def scrape_aaa() -> dict:
         html = resp.text
     except Exception as e:
         log.warning("  AAA fetch failed: %s", e)
+        FETCH_ERRORS["aaa"] = describe_fetch_error(e)
         return {}
     aaa = parse_aaa(html)
     if aaa:
@@ -495,6 +511,7 @@ def scrape_aaa() -> dict:
                  aaa.get("year_ago", {}).get("regular"))
     else:
         log.warning("  AAA: could not parse statewide table")
+        FETCH_ERRORS["aaa"] = "the page loaded but its price table could not be read (layout change?)"
     return aaa
 
 
@@ -1023,12 +1040,48 @@ def history_extreme_note(history: dict, current: float, price_date: str,
     return ""
 
 
+def history_reading(history: dict, price_date: str, days: int, slack: int = 3,
+                    method: int = PRICE_METHOD) -> float | None:
+    """The statewide regular average about `days` before price_date, from our
+    own daily history: the reading exactly that far back, or failing that the
+    nearest one up to `slack` days earlier. Only days sampled the same way
+    (`method`) count. Pure. None when there is no such reading.
+    """
+    today = history_key_date(price_date)
+    if today is None:
+        return None
+    best = None
+    for key, entry in (history or {}).items():
+        d = history_key_date(key)
+        v = (entry.get("statewide") or {}).get("regular") if isinstance(entry, dict) else None
+        if d is None or not isinstance(v, (int, float)) or entry.get("method", 1) != method:
+            continue
+        back = (today - d).days
+        if days <= back <= days + slack and (best is None or back < best[0]):
+            best = (back, v)
+    return best[1] if best else None
+
+
+def aaa_is_current(data: dict) -> bool:
+    """Whether the AAA block is recent enough to quote beside today's prices.
+
+    AAA has been unreachable for days at a time (HTTP 403 from 2026-12-04); a
+    carried-forward block compares its own old "today" with its own old "week
+    ago", which is not a statement about this week. Pure.
+    """
+    as_of = history_key_date((data.get("aaa") or {}).get("as_of", ""))
+    today = history_key_date(data.get("price_date", ""))
+    return bool(as_of and today and (today - as_of).days <= SOURCE_MAX_AGE_DAYS["aaa"])
+
+
 def build_summary(data: dict, history: dict | None = None) -> dict:
     """A quotable, plain-language summary the WPR newsroom can drop into articles.
 
-    Headline average is GasBuddy (our station-derived figure); the price-trend
-    comparisons are AAA's, computed AAA-internally (AAA current vs AAA past) and
-    attributed to AAA. A milestone clause ("the highest since June 4") comes
+    Headline average is GasBuddy (our station-derived figure). The week and
+    month comparisons come from WPR's own daily history of that same figure, so
+    they never depend on a second source being reachable; the year-ago
+    comparison is AAA's (AAA current vs AAA a year ago), quoted only while the
+    AAA block is current. A milestone clause ("the highest since June 4") comes
     from our own history when one applies. Pure. Returns {} if there's no
     usable average.
     """
@@ -1041,24 +1094,26 @@ def build_summary(data: dict, history: dict | None = None) -> dict:
         c = round(abs(d) * 100)  # whole cents
         return f"${c / 100:.2f}" if c >= 100 else f"{c}¢"
 
-    # AAA statewide trend, phrased as natural "X higher/lower than ..." legs.
+    def leg(now, prev, ago):
+        if prev is None or abs(now - prev) < 0.005:
+            return None
+        return f"{money(now - prev)} {'higher' if now > prev else 'lower'} than {ago}"
+
+    # Week and month: our own history of the headline figure.
+    method = data.get("method", 1)
+    price_date = data.get("price_date", "")
+    legs = [l for l in (
+        leg(cur, history_reading(history or {}, price_date, 7, method=method), "a week ago"),
+        leg(cur, history_reading(history or {}, price_date, 30, method=method), "a month ago"),
+    ) if l]
+    trend = f" That is {' and '.join(legs)}, by WPR's daily tracking." if legs else ""
+    # Year: AAA against itself, and only while AAA is current.
     aaa = data.get("aaa") or {}
     aaa_cur = aaa.get("current", {}).get("regular")
-    legs = []
-    if aaa_cur is not None:
-        for key, ago in [("week_ago", "a week ago"),
-                         ("month_ago", "a month ago"),
-                         ("year_ago", "a year ago")]:
-            prev = aaa.get(key, {}).get("regular")
-            if prev is not None and abs(aaa_cur - prev) >= 0.005:
-                hl = "higher" if aaa_cur > prev else "lower"
-                legs.append(f"{money(aaa_cur - prev)} {hl} than {ago}")
-    if not legs:
-        trend = ""
-    elif len(legs) == 1:
-        trend = f" AAA figures put the statewide average {legs[0]}."
-    else:
-        trend = f" AAA figures put the statewide average {', '.join(legs[:-1])}, and {legs[-1]}."
+    if aaa_cur is not None and aaa_is_current(data):
+        year = leg(aaa_cur, aaa.get("year_ago", {}).get("regular"), "a year ago")
+        if year:
+            trend += f" AAA puts the statewide average {year}."
 
     # Cheapest / priciest metro across all shown cities with a plausible price
     # (includes carried-forward stale ones, which the widget also displays).
@@ -1228,24 +1283,27 @@ NOTABLE_DAY_MOVE  = 0.05
 NOTABLE_WEEK_MOVE = 0.10
 
 
-def detect_notable_move(aaa: dict) -> dict | None:
+def detect_notable_move(data: dict, history: dict) -> dict | None:
     """Flag a statewide regular-gas move big enough to be worth a story.
 
-    AAA-internal comparisons (current vs yesterday / week ago), so a GasBuddy
-    block can't distort it — and an AAA outage simply yields None rather than a
-    stale repeat. Returns the larger qualifying move with a ready-to-quote
-    sentence, or None. Pure/testable. Consumed from scrape_status.json by both
-    runners, which nudge the newsroom via a GitHub issue.
+    Compares the published statewide average with WPR's own history of it
+    (yesterday / a week ago, same sampling method). It used AAA's table until
+    AAA started refusing the runners (2026-12-04), which silenced the nudge
+    entirely. A GasBuddy block leaves price_date and the average unchanged, so
+    the same move is reported and the nudge logic treats it as already said.
+    Returns the larger qualifying move with a ready-to-quote sentence, or None.
+    Pure/testable. Consumed from scrape_status.json by both runners.
     """
-    cur = (aaa or {}).get("current", {}).get("regular")
-    if cur is None:
+    cur = ((data or {}).get("statewide") or {}).get("current_avg", {}).get("regular")
+    if not isinstance(cur, (int, float)):
         return None
+    price_date, method = data.get("price_date", ""), data.get("method", 1)
     best = None
-    for period, key, threshold, phrase in [
-        ("day", "yesterday", NOTABLE_DAY_MOVE, "since yesterday"),
-        ("week", "week_ago", NOTABLE_WEEK_MOVE, "in the past week"),
+    for period, days, slack, threshold, phrase in [
+        ("day", 1, 0, NOTABLE_DAY_MOVE, "since yesterday"),
+        ("week", 7, 3, NOTABLE_WEEK_MOVE, "in the past week"),
     ]:
-        prev = aaa.get(key, {}).get("regular")
+        prev = history_reading(history, price_date, days, slack, method)
         if prev is None:
             continue
         delta = cur - prev
@@ -1258,7 +1316,7 @@ def detect_notable_move(aaa: dict) -> dict | None:
                 "period": period,
                 "delta": round(delta, 3),
                 "text": (f"Wisconsin regular {verb} {cents}¢ {phrase} "
-                         f"(AAA statewide: ${prev:.2f} -> ${cur:.2f})."),
+                         f"(WPR statewide average: ${prev:.2f} -> ${cur:.2f})."),
             }
     return best
 
@@ -1544,6 +1602,9 @@ def main() -> None:
         load_json_file(os.path.join(out_dir, "eia_heating.json")),
         central_date(),
     )
+    if FETCH_ERRORS.get("aaa"):
+        problems = [f"{p} — this run: {FETCH_ERRORS['aaa']}" if p.startswith("AAA statewide") else p
+                    for p in problems]
     problems.extend(suspects)
     if not history_written:
         problems.append("History file could not be parsed and was left untouched — restore it from git")
@@ -1552,7 +1613,8 @@ def main() -> None:
 
     write_status(out_dir, gasbuddy_success=gb_success, run_health=run_health,
                  eia_updated=eia_updated, aaa_updated=bool(aaa), aaa_only=aaa_only,
-                 notable_move=detect_notable_move(aaa), gasbuddy_skipped=skip_gb,
+                 notable_move=detect_notable_move(published, load_history(out_dir)),
+                 gasbuddy_skipped=skip_gb,
                  problems=problems)
 
     if skip_gb:

@@ -309,8 +309,12 @@
     const gap = mwLast ? last.price - mwLast.price : null;
     const covers = (last.t - first.t) >= (windowDays - 10) * MS_DAY;
     const span = windowDays <= 200 ? 'six-month' : '12-month';
-    const isHigh = last.price >= high.price - 0.0005 && change > 0.005;
-    const isLow = last.price <= low.price + 0.0005 && change < -0.005;
+    // A record needs a record to beat: under two months of readings (a new
+    // history, or the weeks after a change of sampling method) "the lowest since
+    // Nov 21" only names the day tracking began, so it is reported as a change.
+    const deep = covers || (last.t - first.t) >= 60 * MS_DAY;
+    const isHigh = deep && last.price >= high.price - 0.0005 && change > 0.005;
+    const isLow = deep && last.price <= low.price + 0.0005 && change < -0.005;
     const subject = `${leadIsWI ? 'Wisconsin' : 'Midwest'} ${FUEL_PHRASE[fuel] || fuel}`;
     const since = shortDate(first.t);
     const dir = change > 0 ? 'up' : 'down';
@@ -326,7 +330,7 @@
     if (gap != null) parts.push(Math.abs(gap) < 0.005
       ? 'level with the Midwest average'
       : `running ${centsText(gap)} ${gap > 0 ? 'above' : 'below'} the Midwest average`);
-    if (!isHigh && !isLow) parts.push(`the low was $${low.price.toFixed(2)} on ${shortDate(low.t)}`);
+    if (!isHigh && !isLow && low.t !== last.t && low.t !== first.t) parts.push(`the low was $${low.price.toFixed(2)} on ${shortDate(low.t)}`);
     let dek = parts.length > 1 ? parts.slice(0, -1).join(', ') + ', and ' + parts[parts.length - 1] : (parts[0] || '');
     dek = dek ? dek.charAt(0).toUpperCase() + dek.slice(1) + '.' : '';
 
@@ -524,6 +528,47 @@
   // `series` is WPR's daily statewide reading for one fuel, [{ t: ms, price }]
   // sorted ascending: the same source as the header price and the 30-day chart
   // under the headline, so the three can't disagree.
+  // ── "Change since…" rows (Statewide tab, newsletter card) ──
+  // Yesterday, a week and a month come from WPR's own daily series (the header's
+  // figure, same sampling method), so they survive AAA being unreachable. AAA
+  // fills a period WPR can't yet cover, and supplies the year, but only while it
+  // is current: AAA refused both runners from 2026-12-04 and the tab went on
+  // showing "no change since yesterday" from a week-old table. A stale AAA year
+  // is still shown for a fortnight, dated; older than that it is dropped.
+  const AAA_FRESH_DAYS = 3, AAA_KEEP_DAYS = 14;
+  function daysBetweenKeys(fromKey, toKey) {
+    const a = historyKeyTime(fromKey), b = historyKeyTime(toKey);
+    return isNaN(a) || isNaN(b) ? null : Math.round((b - a) / MS_DAY);
+  }
+  function aaaAge(aaa, todayKey) {
+    return aaa && aaa.as_of ? daysBetweenKeys(aaa.as_of, todayKey) : null;
+  }
+  function changeLadder({ series, aaa, fuel, todayKey }) {
+    const last = Array.isArray(series) && series.length ? series[series.length - 1] : null;
+    const age = aaaAge(aaa, todayKey);
+    const aaaNow = aaa?.current?.[fuel];
+    const aaaFresh = typeof aaaNow === 'number' && age != null && age <= AAA_FRESH_DAYS;
+    const cents = (now, then) => Math.round((now - then) * 100);
+    const own = (days, slack) => {
+      if (!last) return null;
+      const p = readingAtOrBefore(series, last.t - days * MS_DAY + MS_DAY / 2);
+      const back = p ? (last.t - p.t) / MS_DAY : null;
+      return p && back >= days - 0.5 && back <= days + slack + 0.5 ? p : null;
+    };
+    const rows = [];
+    for (const [key, label, days, slack] of [['yesterday', 'Yesterday', 1, 0], ['week_ago', 'A week ago', 7, 3], ['month_ago', 'A month ago', 30, 3]]) {
+      const p = own(days, slack), then = aaa?.[key]?.[fuel];
+      if (p) rows.push({ key, label, c: cents(last.price, p.price), then: p.price, source: 'wpr' });
+      else if (aaaFresh && typeof then === 'number') rows.push({ key, label, c: cents(aaaNow, then), then, source: 'aaa' });
+    }
+    const year = aaa?.year_ago?.[fuel];
+    if (typeof aaaNow === 'number' && typeof year === 'number' && age != null && age <= AAA_KEEP_DAYS) {
+      rows.push({ key: 'year_ago', label: 'A year ago', c: cents(aaaNow, year), then: year, source: 'aaa',
+        ...(aaaFresh ? {} : { asOf: shortDate(historyKeyTime(aaa.as_of)) }) });
+    }
+    return rows;
+  }
+
   function dateSince(t, lastT) {
     const d = new Date(t);
     return lastT - t > 300 * MS_DAY ? `${MONTHS[d.getUTCMonth()]} ${d.getUTCDate()}, ${d.getUTCFullYear()}` : shortDate(t);
@@ -578,7 +623,7 @@
     FUELS, esc, historyKeyTime, sortedHistoryKeys, previousReading, comparisonLabel, methodOf, methodSince,
     delta, freshness, extremeStations, sortMetroNames, mapsUrl,
     isoTime, seasonOf, seasonLabel, heatingSummary, seasonPoints, fillCost,
-    shortDate, centsText, valueAt, readingAtOrBefore, trendStory, statewideStory, mapFrames, VEHICLES, fillUp, NOTE_MAX, validNote, notesInWindow, HEATING_TANKS, sameWeekLastSeason, heatingStory, gapShare, gapContext, sharpestWeek, lastMoveAsBig,
+    shortDate, centsText, valueAt, readingAtOrBefore, trendStory, statewideStory, changeLadder, aaaAge, AAA_FRESH_DAYS, AAA_KEEP_DAYS, mapFrames, VEHICLES, fillUp, NOTE_MAX, validNote, notesInWindow, HEATING_TANKS, sameWeekLastSeason, heatingStory, gapShare, gapContext, sharpestWeek, lastMoveAsBig,
     CITY_COORDS, CENTRAL_WI, projectWI, PRICE_BINS, priceBin, rankMetros, centralShare,
   };
 })();

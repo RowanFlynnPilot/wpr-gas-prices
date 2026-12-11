@@ -129,7 +129,7 @@ Python scraper  ──▶  GitHub Actions cron  ──▶  static JSON in /docs
 | `.github/workflows/tests.yml` | CI: runs pytest on push/PR | Rarely |
 | `docs/index.html` | The widget UI, full 720px layout (reads the JSON) | Yes — design/colors |
 | `docs/index-compact.html` | Compact 360px widget variant for narrow embeds (same JSON) | Yes — keep in sync with index.html |
-| `docs/widget-logic.js` | Pure logic shared by both widgets (deltas, history ordering, station extremes, sorting, escaping, trend story, map bins) | Yes — with its tests; bump `?v=` in **all four** pages (index, compact, digest, social) |
+| `docs/widget-logic.js` | Pure logic shared by both widgets (deltas, history ordering, station extremes, sorting, escaping, trend story, map bins) | Yes — with its tests; bump `?v=` in **all four** pages (index, compact, digest, social; now 13) |
 | `docs/wi-outline.js` | Wisconsin outline path + projection constants for the Metro tab map | **Never by hand** — `scripts/build-wi-outline.py` generates it |
 | `scripts/build-wi-outline.py` | One-off: Natural Earth 1:10m states (lakes clipped) → projected, simplified `docs/wi-outline.js` | Rarely |
 | `tests/widget-logic.test.mjs` | Node tests for that file — evaluates the exact script the browser loads | Yes — when changing widget logic |
@@ -233,6 +233,27 @@ Python scraper  ──▶  GitHub Actions cron  ──▶  static JSON in /docs
   here" marker. For 14 days after a change (`methodIsNew()`) the Statewide and
   Trends tabs state the level and explain the change instead of trend claims.
   Bump `PRICE_METHOD` if sampling ever changes again.
+- **AAA is a supplement, not a dependency (from 2026-12-10).** AAA refused both
+  runners with HTTP 403 from 2026-12-04, and for six days the Statewide bars, the
+  neighbors line, the blurb and the digest went on quoting its frozen table as
+  current ("no change since yesterday"). Now: day/week/month changes come from
+  WPR's own same-method history — `L.changeLadder()` in the widgets and digest,
+  `history_reading()` behind `build_summary()` and `detect_notable_move()` in the
+  scraper. AAA supplies the year-ago row, fills a period WPR can't cover yet only
+  while it is current (`as_of` within 3 days, `aaa_is_current()` /
+  `L.AAA_FRESH_DAYS`), is shown dated ("AAA · as of Dec 4") up to 14 days
+  (`L.AAA_KEEP_DAYS`) and dropped after. The bullets below that describe the trend
+  as "AAA-internal" predate this. The alert names why the AAA fetch failed
+  (`FETCH_ERRORS`: "refused the request (HTTP 403)" vs. a layout change).
+- **Alerts say a thing once.** alert.sh stamps each issue/comment with a hidden
+  `<!-- state: kind|problems-without-digits -->` marker and comments on an open
+  issue only when that state changes (#72 got a "still unhealthy" comment per run).
+  The local runner sets `$script:AlertFiled` so its end-of-run "healthy" close
+  cannot close the alert the same run just filed (#73, #74).
+- **Records need depth.** `L.trendStory()` only says "highest/lowest since …" with
+  60+ days of same-method readings (or a covered window), and the Trends tab's
+  sharpest-week callout needs the same; three weeks after the method change the
+  tab read "lowest since Nov 21", the day in-town tracking began.
 - **Cheapest stations.** `extract_cheapest_stations()` keeps the 8 lowest-priced
   named stations per city (by regular) with their address + all fuel prices, stored
   under `metros[city].stations`. The Metro tab makes each city row expandable to show
