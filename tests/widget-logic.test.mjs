@@ -586,3 +586,26 @@ test('gallonBreakdown: crude, the two taxes and everything else add up to the pu
   // Crude and tax alone exceed the pump price (a crude spike not yet at the pump): no split.
   assert.equal(L.gallonBreakdown({ wti: 120, wti_as_of: '2026-12-04' }, 'regular', 3.076, '12/11/26'), null);
 });
+
+test('shoppingSavings: what each city\'s cheapest-to-priciest gap is worth on a tank', () => {
+  const m = (lo, hi, n, extra) => ({ low: { regular: lo }, high: { regular: hi }, station_count: { regular: n }, ...extra });
+  const metros = {
+    Wausau: m(3.08, 3.13, 18), Milwaukee: m(2.95, 3.79, 12), Merrill: m(2.96, 3.39, 19), Madison: m(2.99, 3.39, 15),
+    'Eau Claire': m(2.94, 2.94, 19),
+    Antigo: m(3.16, 3.39, 4),                    // too few stations for the gap to mean anything
+    Racine: m(2.95, 3.19, 10, { stale: true }),  // carried forward from an earlier run
+    Superior: { low: {}, high: {}, station_count: {} },
+  };
+  const rows = L.shoppingSavings(metros, 'regular', 15);
+  assert.equal(rows.map(r => `${r.city} ${r.cents} ${r.save}`).join(', '),
+    'Milwaukee 84 12.6, Merrill 43 6.45, Madison 40 6, Wausau 5 0.75, Eau Claire 0 0');
+  assert.equal(L.shoppingStory(rows), 'Shopping around pays most in Milwaukee, where the cheapest and priciest stations are 84¢ a gallon apart ' +
+    '($12.60 on this tank), then Merrill ($6.45) and Madison ($6.00).');
+  // Only one city with a gap worth a detour; then none.
+  assert.equal(L.shoppingStory(rows.filter(r => r.city !== 'Merrill' && r.city !== 'Madison')),
+    'Shopping around pays most in Milwaukee, where the cheapest and priciest stations are 84¢ a gallon apart ($12.60 on this tank).');
+  assert.equal(L.shoppingStory(rows.slice(3)), 'Stations are within 5¢ a gallon of each other in every city today, so shopping around saves little.');
+  assert.equal(L.shoppingStory([]), null);
+  assert.equal(L.shoppingSavings({}, 'regular', 15).length, 0);
+  assert.equal(L.shoppingSavings(metros, 'diesel', 15).length, 0);
+});

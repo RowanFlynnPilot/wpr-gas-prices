@@ -327,6 +327,7 @@
   .wpr-fill-tiles { display:grid; grid-template-columns:repeat(auto-fit, minmax(150px, 1fr)); gap:8px; }
   .wpr-fill-tile { border:1px solid var(--rule-light); border-radius:var(--radius); padding:8px 10px; background:var(--paper-warm); }
   .wpr-fill-tile-v { font-family:'Playfair Display',Georgia,serif; font-size:19px; font-weight:700; margin:2px 0 1px; }
+  .wpr-fill-shop { font-size:12.5px; color:var(--ink-mid); margin:10px 0 0; line-height:1.45; }
   .wpr-fill-note { font-size:11px; color:var(--ink-faint); margin:8px 0 0; line-height:1.45; }
   /* Metro map + strip plot */
   .wpr-map { padding:4px 16px 6px; }
@@ -454,7 +455,7 @@
   </div>
 </noscript>
 <!-- Shared, unit-tested logic. Bump ?v= whenever its API changes (see the file's header). -->
-<script src="./widget-logic.js?v=22"></script>
+<script src="./widget-logic.js?v=23"></script>
 <script src="./wi-outline.js?v=1"></script>
 <script>
 (function() {
@@ -1919,13 +1920,18 @@
     const tile = (label, value, cls, sub) =>
       `<div class="wpr-fill-tile"><div class="wpr-tr-tile-l">${label}</div><div class="wpr-fill-tile-v ${cls}">${value}</div><div class="wpr-tr-tile-s">${sub}</div></div>`;
     const cls = v => (v > 0.004 ? 'up-color' : v < -0.004 ? 'down-color' : '');
+    // Shopping around: the gap between the cheapest and priciest station, on this tank.
+    const shopRows = L.shoppingSavings(metros, activeFuel, vehicle.gallons);
+    const shop = shopRows.find(r => r.city === f.city);
     const tiles = [
       f.week ? tile('Vs a week ago', signedUsd(f.week.diff), cls(f.week.diff), `same tank on ${L.shortDate(f.week.t)}`) : '',
       f.cheapest && f.cheapest.save >= 0.5   // a few cents is not worth a detour
         ? tile(`At ${esc(f.cheapest.name)}`, `${usd(f.cost - f.cheapest.save)}`, 'down-color', `save ${usd(f.cheapest.save)} at ${money2(f.cheapest.price)}/gal`)
         : '',
+      shop ? tile('Cheapest vs priciest', usd(shop.save), '', shop.cents === 0 ? `all ${shop.stations} stations at ${money2(shop.low)}` : `${money2(shop.low)} to ${money2(shop.high)} at ${shop.stations} stations`) : '',
       f.year != null ? tile('Vs a year ago', signedUsd(f.year), cls(f.year), 'Midwest change, per EIA') : '',
     ].filter(Boolean).join('');
+    const shopLine = L.shoppingStory(shopRows);
     return `
       <div class="wpr-fill">
         <div class="wpr-tr-kicker">Fill-up calculator · ${fuelLabel(activeFuel)}</div>
@@ -1935,7 +1941,8 @@
           <select class="wpr-state-city-select wpr-fill-city" id="fillCity" aria-label="City for the fill-up">${cityOpts}</select>
         </div>
         ${tiles ? `<div class="wpr-fill-tiles">${tiles}</div>` : ''}
-        <p class="wpr-fill-note">A typical ${vehicle.gallons}-gallon tank at the ${esc(f.city)} average of ${money2(f.price)} a gallon. Your tank size and station will differ.</p>
+        ${shopLine ? `<p class="wpr-fill-shop">${esc(shopLine)}</p>` : ''}
+        <p class="wpr-fill-note">A typical ${vehicle.gallons}-gallon tank at the ${esc(f.city)} average of ${money2(f.price)} a gallon. Your tank size and station will differ. Station gaps are among the stations nearest each city's center that reported a price.</p>
       </div>`;
   }
 

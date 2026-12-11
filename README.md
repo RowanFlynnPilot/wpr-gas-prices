@@ -217,6 +217,10 @@ only), next to the Midwest and U.S. averages. Chicago runs high because it sells
 a cleaner-burning blend and has higher local taxes. EIA does not publish
 separate figures for Iowa, Illinois or Michigan.
 
+**Shopping around.** The fill-up calculator on the By Metro Area tab shows what
+the gap between a city's cheapest and priciest station is worth on a tank, and
+names the cities where shopping around pays most that day.
+
 **What's in a gallon.** Under the Price Trends chart, a bar splits today's
 Wisconsin average into crude oil, Wisconsin tax, federal tax and everything else
 (refining, delivery and the station). Crude is EIA's weekly WTI price divided by

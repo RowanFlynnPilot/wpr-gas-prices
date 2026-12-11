@@ -503,6 +503,36 @@
     return { city, price, gallons, cost, week, cheapest, year };
   }
 
+  // ── Shopping around ──
+  // What the gap between a city's cheapest and priciest station is worth on one
+  // tank. `low`/`high` are across the stations GasBuddy returned nearest the city
+  // center that reported the fuel (`station_count`), so a city needs at least
+  // SHOP_MIN_STATIONS of them for the gap to mean anything; carried-forward
+  // (stale) cities are left out. Sorted biggest saving first.
+  const SHOP_MIN_STATIONS = 5, SHOP_WORTH_CENTS = 10;
+  function shoppingSavings(metros, fuel, gallons) {
+    const rows = [];
+    for (const [city, m] of Object.entries(metros || {})) {
+      const lo = m?.low?.[fuel], hi = m?.high?.[fuel], n = m?.station_count?.[fuel];
+      if (m?.stale || typeof lo !== 'number' || typeof hi !== 'number' || !(n >= SHOP_MIN_STATIONS)) continue;
+      const cents = Math.round(hi * 100) - Math.round(lo * 100);
+      if (cents < 0) continue;
+      rows.push({ city, low: lo, high: hi, stations: n, cents, save: dollars(cents * gallons / 100) });
+    }
+    return rows.sort((a, b) => b.cents - a.cents || (a.city < b.city ? -1 : 1));
+  }
+  // One sentence naming where the gap is widest. Says so plainly when no city has
+  // a gap worth a detour.
+  function shoppingStory(rows) {
+    if (!rows || !rows.length) return null;
+    const usd = v => '$' + v.toFixed(2);
+    const top = rows.filter(r => r.cents >= SHOP_WORTH_CENTS).slice(0, 3);
+    if (!top.length) return `Stations are within ${centsText(rows[0].cents / 100)} a gallon of each other in every city today, so shopping around saves little.`;
+    const [a, ...rest] = top;
+    return `Shopping around pays most in ${a.city}, where the cheapest and priciest stations are ${centsText(a.cents / 100)} a gallon apart (${usd(a.save)} on this tank)`
+      + (rest.length ? `, then ${rest.map(r => `${r.city} (${usd(r.save)})`).join(' and ')}` : '') + '.';
+  }
+
   // ── Map time-lapse ──
   // One frame per history day for the last `days` days: each metro's price and
   // bin against that day's statewide average. Stale cities are left out of the
@@ -801,7 +831,7 @@
     FUELS, esc, historyKeyTime, sortedHistoryKeys, previousReading, comparisonLabel, methodOf, methodSince,
     delta, freshness, extremeStations, sortMetroNames, mapsUrl,
     isoTime, seasonOf, seasonLabel, heatingSummary, seasonPoints, fillCost,
-    shortDate, centsText, valueAt, readingAtOrBefore, trendStory, statewideStory, matchCity, cityStanding, changeLadder, chartFileName, holidayLine, wholesaleOutlook, gallonBreakdown, FUEL_TAXES, EIA_KEEP_DAYS, midwestYear, regionCompare, mapFrames, VEHICLES, fillUp, NOTE_MAX, validNote, notesInWindow, HEATING_TANKS, sameWeekLastSeason, heatingStory, gapShare, gapContext, sharpestWeek, lastMoveAsBig,
+    shortDate, centsText, valueAt, readingAtOrBefore, trendStory, statewideStory, matchCity, cityStanding, changeLadder, chartFileName, holidayLine, wholesaleOutlook, gallonBreakdown, FUEL_TAXES, shoppingSavings, shoppingStory, EIA_KEEP_DAYS, midwestYear, regionCompare, mapFrames, VEHICLES, fillUp, NOTE_MAX, validNote, notesInWindow, HEATING_TANKS, sameWeekLastSeason, heatingStory, gapShare, gapContext, sharpestWeek, lastMoveAsBig,
     CITY_COORDS, CENTRAL_WI, LOCAL_ONLY, projectWI, PRICE_BINS, priceBin, rankMetros, centralShare,
   };
 })();

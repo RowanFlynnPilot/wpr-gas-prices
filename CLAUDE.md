@@ -125,7 +125,7 @@ Python scraper  ──▶  GitHub Actions cron  ──▶  static JSON in /docs
 | `.github/workflows/tests.yml` | CI: runs pytest on push/PR | Rarely |
 | `docs/index.html` | The widget UI, full 720px layout (reads the JSON) | Yes — design/colors |
 | `docs/index-compact.html` | Compact 360px widget variant for narrow embeds (same JSON) | Yes — keep in sync with index.html |
-| `docs/widget-logic.js` | Pure logic shared by both widgets (deltas, history ordering, station extremes, sorting, escaping, trend story, map bins) | Yes — with its tests; bump `?v=` in **all four** pages (index, compact, digest, social; now 22) |
+| `docs/widget-logic.js` | Pure logic shared by both widgets (deltas, history ordering, station extremes, sorting, escaping, trend story, map bins) | Yes — with its tests; bump `?v=` in **all four** pages (index, compact, digest, social; now 23) |
 | `docs/wi-outline.js` | Wisconsin outline path + projection constants for the Metro tab map | **Never by hand** — `scripts/build-wi-outline.py` generates it |
 | `scripts/build-wi-outline.py` | One-off: Natural Earth 1:10m states (lakes clipped) → projected, simplified `docs/wi-outline.js` | Rarely |
 | `tests/widget-logic.test.mjs` | Node tests for that file — evaluates the exact script the browser loads | Yes — when changing widget logic |
@@ -463,6 +463,17 @@ Python scraper  ──▶  GitHub Actions cron  ──▶  static JSON in /docs
   blend, local taxes). The digest line names them too. Statewide tab after this:
   924/952/937/984/1130px at frame widths 600/521/468/343/288, inside the clamp
   (8px spare at 521).
+- **Shopping around (fill-up calculator, from 2026-12-11).**
+  `L.shoppingSavings(metros, fuel, gallons)` turns each city's `low`/`high` into
+  what the gap is worth on the chosen tank (cents from the displayed prices;
+  cities with fewer than 5 reporting stations or carried forward as stale are
+  left out), sorted widest first. The calculator shows a "Cheapest vs priciest"
+  tile for the chosen city - always, because "75 cents" in Wausau is as useful as
+  "$12.60" in Milwaukee - and one sentence from `L.shoppingStory()` naming up to
+  three cities with a gap of 10 cents or more, or saying plainly that no city has
+  one. The gap is among the stations GasBuddy returned nearest the city center
+  that reported the fuel, and the calculator's note says so. The Metro tab scrolls
+  inside the embed, so this needed no height change.
 - **Holiday travel line.** `L.holidayLine()` returns a line only in the 14 days
   up to and including Memorial Day, July Fourth, Labor Day, Thanksgiving and
   Christmas: the countdown, a fill-up at Wisconsin's average for the active fuel,
