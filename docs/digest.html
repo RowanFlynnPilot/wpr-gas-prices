@@ -110,7 +110,7 @@
 <div class="digest-card" id="card">
   <div class="dg-unavail">Loading…</div>
 </div>
-<script src="./widget-logic.js?v=17"></script>
+<script src="./widget-logic.js?v=18"></script>
 <script>
 (function () {
   'use strict';
@@ -264,6 +264,11 @@
         .map(function (p) { return p.code + ' <strong>$' + p.price.toFixed(2) + '</strong>'; }).join(' · ') + ' (EIA, week of ' + cmp.weekOf + ')</div>';
     }
 
+    // Holiday travel line: only in the two weeks before a driving holiday.
+    var holHtml = '';
+    var hol = L && reg != null ? L.holidayLine({ todayKey: data.price_date, price: reg, fuel: 'regular', gallons: 15, context: ctx }) : null;
+    if (hol) holHtml = '<div class="dg-borders"><strong>' + hol.parts[0] + '.</strong> ' + hol.text.slice(hol.parts[0].length + 2) + '</div>';
+
     // Home-heating one-liner (EIA weekly propane / heating oil). Uses the widgets'
     // shared season logic; absent if that module or the data didn't load.
     var heatHtml = '';
@@ -333,6 +338,7 @@
     if (reg != null) altParts.push('Statewide average for regular: $' + reg.toFixed(2) + ' a gallon, ' + longDate(data.price_date) + ' (GasBuddy).');
     if (cheapest.length && highest) altParts.push('Cheapest metro: ' + cheapest[0][0] + ' ($' + cheapest[0][1].toFixed(2) + '); priciest: ' + highest[0] + ' ($' + highest[1].toFixed(2) + ').');
     if (st) altParts.push('Cheapest in Wausau: ' + st.name + ', $' + st.prices.regular.toFixed(2) + (st.address ? ' (' + st.address + ')' : '') + '.');
+    if (hol) altParts.push(hol.text);
     document.body.setAttribute('data-alt', altParts.join(' '));
 
     if (/layout=short/.test(location.search)) {
@@ -376,6 +382,8 @@
       + '<div class="dg-fuels">' + fuelHtml + '</div>'
 
       + nbHtml
+
+      + holHtml
 
       + heatHtml
 

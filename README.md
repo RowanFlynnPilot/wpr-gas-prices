@@ -193,6 +193,12 @@ off-season heating banner):
 <iframe src="https://rowanflynnpilot.github.io/wpr-gas-prices/?tab=trends" title="Wisconsin gas price trends from Wausau Pilot &amp; Review" style="display:block;width:100%;max-width:720px;height:clamp(820px, calc(1413px - 106vw), 1090px);margin:0 auto;border:0;"></iframe>
 ```
 
+**Holiday travel line.** In the two weeks before Memorial Day, July Fourth,
+Labor Day, Thanksgiving and Christmas, the Statewide tab and the newsletter card
+add a line with the countdown, the cost of a fill-up at today's Wisconsin
+average, and how Midwest prices compare with a year ago (EIA). It appears and
+disappears by itself.
+
 **Charts for stories.** The 30-day chart, the Price Trends chart and each city
 card have a **Save chart** button. It downloads the chart as a PNG with its
 headline, source line and WPR's name, ready to place in a story or post.

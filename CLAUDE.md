@@ -125,7 +125,7 @@ Python scraper  ──▶  GitHub Actions cron  ──▶  static JSON in /docs
 | `.github/workflows/tests.yml` | CI: runs pytest on push/PR | Rarely |
 | `docs/index.html` | The widget UI, full 720px layout (reads the JSON) | Yes — design/colors |
 | `docs/index-compact.html` | Compact 360px widget variant for narrow embeds (same JSON) | Yes — keep in sync with index.html |
-| `docs/widget-logic.js` | Pure logic shared by both widgets (deltas, history ordering, station extremes, sorting, escaping, trend story, map bins) | Yes — with its tests; bump `?v=` in **all four** pages (index, compact, digest, social; now 17) |
+| `docs/widget-logic.js` | Pure logic shared by both widgets (deltas, history ordering, station extremes, sorting, escaping, trend story, map bins) | Yes — with its tests; bump `?v=` in **all four** pages (index, compact, digest, social; now 18) |
 | `docs/wi-outline.js` | Wisconsin outline path + projection constants for the Metro tab map | **Never by hand** — `scripts/build-wi-outline.py` generates it |
 | `scripts/build-wi-outline.py` | One-off: Natural Earth 1:10m states (lakes clipped) → projected, simplified `docs/wi-outline.js` | Rarely |
 | `tests/widget-logic.test.mjs` | Node tests for that file — evaluates the exact script the browser loads | Yes — when changing widget logic |
@@ -402,6 +402,18 @@ Python scraper  ──▶  GitHub Actions cron  ──▶  static JSON in /docs
   measured 2026-12-10 for Wausau regular (8 stations): 984/906/877/856/856px at
   frame widths 288/343/468/600/720. Link previews of the page use `social.png`
   (`og:image`).
+- **Holiday travel line.** `L.holidayLine()` returns a line only in the 14 days
+  up to and including Memorial Day, July Fourth, Labor Day, Thanksgiving and
+  Christmas: the countdown, a fill-up at Wisconsin's average for the active fuel,
+  and the Midwest's year-over-year change (`L.midwestYear()`, labelled EIA; left
+  out when EIA has no recent year-ago figure). The Statewide tab shows its short
+  `parts` on one line between the change ladder and the region strip
+  (`buildHolidayLine()`, tank = the calculator's vehicle); the digest shows the
+  `text` sentence and adds it to `digest.txt`. Not on the compact widget or the
+  social card (no room). **Height:** with the line the Statewide tab is
+  954/950px at frame widths 600/720 (limit 960) and it must stay on ONE line at
+  600px+ - the longest plausible wording measured 513px of 543 available. If the
+  wording grows, re-measure; a wrap at 600px overflows the published embed.
 - **"Save chart" exports a PNG.** The Statewide 30-day line, the one-city line and
   the Price Trends chart each carry a `↓ Save chart` button at the right end of
   the kicker row (`.wpr-tr-kickrow`, so it costs no height). `dlButton()` records

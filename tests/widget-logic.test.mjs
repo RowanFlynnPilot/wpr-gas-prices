@@ -490,3 +490,39 @@ test('chartFileName: says what the downloaded chart shows and which day', () => 
     'wpr-la-crosse-diesel-trend.png');
   assert.equal(L.chartFileName({ fuel: 'regular', kind: 'trend', dateKey: '12/11/26' }), 'wpr-wisconsin-regular-trend-2026-12-11.png');
 });
+
+test('holidayLine: appears in the two weeks before a driving holiday, and only then', () => {
+  const context = { midwest: { regular: { price: 3.17, as_of: '2026-12-07', year_ago: 2.72, year_ago_as_of: '2025-12-08' } } };
+  const at = (todayKey, extra = {}) => L.holidayLine({ todayKey, price: 3.08, fuel: 'regular', gallons: 15, context, ...extra });
+
+  const xmas = at('12/11/26');
+  assert.equal(xmas.holiday, 'Christmas');
+  assert.equal(xmas.days, 14);
+  assert.deepEqual(plain(xmas.parts), ['Christmas is 14 days away', '15-gal fill-up about $46', 'Midwest up 45¢ on last year']);
+  assert.equal(xmas.text, "Christmas is 14 days away. Filling a 15-gallon tank with regular gas costs about $46 at Wisconsin's average price. " +
+    'Across the Midwest, prices are 45¢ a gallon higher than a year ago, about $7 more a tank, according to the EIA.');
+
+  assert.equal(at('12/10/26'), null);            // 15 days out: not yet
+  assert.equal(at('12/26/26'), null);            // the day after: gone
+  assert.match(at('12/24/26').parts[0], /^Christmas is tomorrow$/);
+  assert.match(at('12/25/26').parts[0], /^Christmas is today$/);
+
+  // The movable holidays land on the right dates.
+  assert.equal(at('5/25/26', { context: {} }).parts[0], 'Memorial Day is today');      // last Monday of May 2026
+  assert.equal(at('5/31/27', { context: {} }).parts[0], 'Memorial Day is today');      // May 31, 2027 is a Monday
+  assert.equal(at('9/7/26', { context: {} }).parts[0], 'Labor Day is today');          // first Monday of September
+  assert.equal(at('11/26/26', { context: {} }).parts[0], 'Thanksgiving is today');     // fourth Thursday
+  assert.equal(at('7/1/26', { context: {} }).parts[0], 'July Fourth is 3 days away');
+  assert.equal(at('3/10/26'), null);
+
+  // No recent EIA year-ago figure: the cost stands alone, nothing is invented.
+  const bare = at('12/11/26', { context: {} });
+  assert.equal(bare.parts.length, 2);
+  assert.doesNotMatch(bare.text, /Midwest/);
+  // A drop reads as one, and a small tank difference is given in cents.
+  const down = at('12/11/26', { gallons: 12, context: { midwest: { regular: { price: 3.17, as_of: '2026-12-07', year_ago: 3.22 } } } });
+  assert.equal(down.parts[2], 'Midwest down 5¢ on last year');
+  assert.match(down.text, /5¢ a gallon lower than a year ago, about 60¢ less a tank/);
+  // No price, no line.
+  assert.equal(at('12/11/26', { price: null }), null);
+});

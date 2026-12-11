@@ -196,6 +196,8 @@
   .wpr-border-dot { fill:#9aa3a1; stroke:#fff; stroke-width:1.5; }
   .wpr-border-us { fill:#fff; stroke:#7a8482; stroke-width:1.6; }
   .wpr-border-me { fill:var(--accent-dark); stroke:#fff; stroke-width:2; }
+  .wpr-holiday { margin:0 16px; padding:5px 10px; font-size:11.5px; line-height:1.35; color:var(--ink-mid); background:var(--paper-warm); border-left:3px solid var(--accent); border-radius:0 4px 4px 0; }
+  .wpr-holiday b { color:var(--ink); font-weight:700; }
   .wpr-border-note { font-size:10.5px; color:var(--ink-faint); margin-top:-2px; }
   /* Statewide: headline + 30-day line, change ladder */
   .wpr-st-story { padding-top:2px; padding-bottom:4px; }
@@ -435,7 +437,7 @@
   </div>
 </noscript>
 <!-- Shared, unit-tested logic. Bump ?v= whenever its API changes (see the file's header). -->
-<script src="./widget-logic.js?v=17"></script>
+<script src="./widget-logic.js?v=18"></script>
 <script src="./wi-outline.js?v=1"></script>
 <script>
 (function() {
@@ -1008,6 +1010,16 @@
     svg.addEventListener('blur', hide);
   }
 
+  // Holiday travel line (Statewide tab): only in the two weeks before a driving
+  // holiday. The tank is the vehicle chosen in the Metro tab's calculator.
+  function buildHolidayLine() {
+    if (!currentPriceOk(data.statewide)) return '';
+    const vehicle = L.VEHICLES.find(v => v.key === fillVehicle) || L.VEHICLES[1];
+    const h = L.holidayLine({ todayKey: data.price_date, price: data.statewide.current_avg[activeFuel], fuel: activeFuel, gallons: vehicle.gallons, context: contextData });
+    if (!h) return '';
+    return `<p class="wpr-holiday" title="${esc(h.text)}"><b>${esc(h.parts[0])}</b>${h.parts.slice(1).map(p => ' · ' + esc(p)).join('')}${h.parts.length > 2 ? ' (EIA)' : ''}</p>`;
+  }
+
   // ── "Save chart": a chart as a PNG a reporter can drop into a story ──
   // The button's chart is drawn again as a standalone image: headline, what the
   // line is, the chart, the source and WPR's name. The chart's styles live in
@@ -1280,6 +1292,7 @@
         </div>
       </div>
       ${buildChangeLadder()}
+      ${buildHolidayLine()}
       ${buildBorderStrip(colW)}
       ${data.summary && data.summary.blurb ? `
         <details class="wpr-summary-wrap">

@@ -549,6 +549,47 @@
     return { price, gap, rank, total: all.length, where };
   }
 
+  // ── Holiday travel line ──
+  // In the two weeks before a driving holiday: how far off it is, what a tank
+  // costs at today's Wisconsin average, and how Midwest prices compare with a
+  // year ago (EIA; WPR's own year-ago needs a year of in-town readings). Null
+  // outside those windows. `parts` are short phrases for one scannable line;
+  // `text` is the same thing as a sentence.
+  const HOLIDAY_LEAD_DAYS = 14;
+  const nthWeekday = (y, month, weekday, n) => Date.UTC(y, month, 1 + ((weekday - new Date(Date.UTC(y, month, 1)).getUTCDay() + 7) % 7) + 7 * (n - 1));
+  const HOLIDAYS = [
+    // Last Monday of May = the Monday before June's first Monday.
+    ['Memorial Day', y => nthWeekday(y, 5, 1, 1) - 7 * MS_DAY],
+    ['July Fourth', y => Date.UTC(y, 6, 4)],
+    ['Labor Day', y => nthWeekday(y, 8, 1, 1)],
+    ['Thanksgiving', y => nthWeekday(y, 10, 4, 4)],
+    ['Christmas', y => Date.UTC(y, 11, 25)],
+  ];
+  function holidayLine({ todayKey, price, fuel, gallons, context }) {
+    const t = historyKeyTime(todayKey);
+    if (isNaN(t) || typeof price !== 'number' || !(gallons > 0)) return null;
+    const year = new Date(t).getUTCFullYear();
+    for (const [name, when] of HOLIDAYS) {
+      const days = Math.round((when(year) - t) / MS_DAY);
+      if (days < 0 || days > HOLIDAY_LEAD_DAYS) continue;
+      const lead = days === 0 ? `${name} is today` : days === 1 ? `${name} is tomorrow` : `${name} is ${days} days away`;
+      const cost = '$' + Math.round(price * gallons);
+      const what = FUEL_PHRASE[fuel] || 'gas';
+      const parts = [lead, `${gallons}-gal fill-up about ${cost}`];
+      let text = `${lead}. Filling a ${gallons}-gallon tank with ${what} costs about ${cost} at Wisconsin's average price.`;
+      const yr = midwestYear(context, fuel, todayKey);
+      if (yr && yr.c !== 0) {
+        const dir = yr.c > 0 ? 'up' : 'down', word = yr.c > 0 ? 'higher' : 'lower';
+        const tank = Math.abs(yr.c) * gallons / 100;
+        const tankText = tank >= 1 ? '$' + Math.round(tank) : Math.round(tank * 100) + '¢';
+        parts.push(`Midwest ${dir} ${centsText(yr.diff)} on last year`);
+        text += ` Across the Midwest, prices are ${centsText(yr.diff)} a gallon ${word} than a year ago, about ${tankText} ${yr.c > 0 ? 'more' : 'less'} a tank, according to the EIA.`;
+      }
+      return { holiday: name, days, parts, text };
+    }
+    return null;
+  }
+
   // File name for a downloaded chart image: what it shows and the day of its
   // data, so a folder of them sorts and nobody has to open one to know what it
   // is. "wpr-stevens-point-mid-grade-30-days-2026-12-11.png"
@@ -681,7 +722,7 @@
     FUELS, esc, historyKeyTime, sortedHistoryKeys, previousReading, comparisonLabel, methodOf, methodSince,
     delta, freshness, extremeStations, sortMetroNames, mapsUrl,
     isoTime, seasonOf, seasonLabel, heatingSummary, seasonPoints, fillCost,
-    shortDate, centsText, valueAt, readingAtOrBefore, trendStory, statewideStory, matchCity, cityStanding, changeLadder, chartFileName, EIA_KEEP_DAYS, midwestYear, regionCompare, mapFrames, VEHICLES, fillUp, NOTE_MAX, validNote, notesInWindow, HEATING_TANKS, sameWeekLastSeason, heatingStory, gapShare, gapContext, sharpestWeek, lastMoveAsBig,
+    shortDate, centsText, valueAt, readingAtOrBefore, trendStory, statewideStory, matchCity, cityStanding, changeLadder, chartFileName, holidayLine, EIA_KEEP_DAYS, midwestYear, regionCompare, mapFrames, VEHICLES, fillUp, NOTE_MAX, validNote, notesInWindow, HEATING_TANKS, sameWeekLastSeason, heatingStory, gapShare, gapContext, sharpestWeek, lastMoveAsBig,
     CITY_COORDS, CENTRAL_WI, projectWI, PRICE_BINS, priceBin, rankMetros, centralShare,
   };
 })();
