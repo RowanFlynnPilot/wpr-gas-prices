@@ -229,7 +229,7 @@ if (Test-Path .\docs\scrape_status.json) {
     # run also files the GitHub issue - a degraded run used to exit 0 in silence
     # and was only noticed because someone happened to see the window.
     $rateNote = if ($status.rate_limited) { " GasBuddy rate-limited this IP and the run stopped early rather than retrying into the ban." } else { "" }
-    # Non-GasBuddy sources that stopped updating (AAA layout change, renamed EIA
+    # Non-GasBuddy sources that stopped updating (stale EIA survey, renamed EIA
     # code, unparseable history). Invisible before: GasBuddy alone decided health.
     $problems = @()
     if ($status.source_problems) { $problems = @($status.source_problems) }
@@ -242,12 +242,9 @@ if (Test-Path .\docs\scrape_status.json) {
     } elseif ($status.gasbuddy_success) {
         Write-Host "[warn] Degraded run: only $fresh cities fresh; rest carried forward." -ForegroundColor Yellow
         Publish-FailureAlert "Degraded run: only $fresh cities scraped fresh; the rest were carried forward, so the statewide average is mostly stale.$rateNote"
-    } elseif ($status.aaa_only) {
-        Write-Host "[warn] GasBuddy unreachable even locally. AAA trend refreshed, station prices held." -ForegroundColor Yellow
-        Publish-FailureAlert "GasBuddy was unreachable from this machine ($fresh cities fresh). The AAA statewide trend refreshed; station and metro prices are carried forward.$rateNote"
     } else {
-        Write-Host "[warn] GasBuddy and AAA both unreachable. Nothing new to publish." -ForegroundColor Yellow
-        Publish-FailureAlert "Neither GasBuddy nor AAA could be reached; nothing new was published.$rateNote"
+        Write-Host "[warn] GasBuddy unreachable even locally. Station prices held." -ForegroundColor Yellow
+        Publish-FailureAlert "GasBuddy was unreachable from this machine ($fresh cities fresh); station and metro prices are carried forward.$rateNote"
     }
 
     # Story nudge: the scraper flags statewide moves past its thresholds (see

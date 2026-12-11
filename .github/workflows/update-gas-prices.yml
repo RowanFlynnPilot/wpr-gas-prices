@@ -56,7 +56,7 @@ jobs:
       # Two full GasBuddy scrapes close together (a workflow_dispatch soon after
       # the cron, or cron drift bunching runs) is what trips the per-IP rate limit.
       # If the published station data is under two hours old and complete, leave
-      # it alone and let the scraper refresh only AAA / EIA / the digest.
+      # it alone and let the scraper refresh only EIA / the digest.
       - name: Decide whether GasBuddy needs scraping
         run: |
           SKIP=$(python - <<'PY'
@@ -88,7 +88,7 @@ jobs:
       #
       # These run with `!cancelled()` rather than on success: the scraper is designed
       # to fail soft, but if it ever dies hard the digest must still be re-rendered
-      # from whatever data is on disk — AAA and EIA may have refreshed even when
+      # from whatever data is on disk — EIA may have refreshed even when
       # GasBuddy did not, and the newsletter image has to keep pace twice a day.
       - name: Set up Node
         if: ${{ !cancelled() }}

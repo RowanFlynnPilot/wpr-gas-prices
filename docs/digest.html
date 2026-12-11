@@ -100,7 +100,7 @@
   .dg-short .dg-local { margin-top:4px; }
   .dg-unavail { padding:60px 20px; text-align:center; color:var(--ink-light); font-size:14px; }
 
-  /* Shown only when station prices are older than the AAA refresh (GasBuddy blocked) */
+  /* Shown only when the station prices are from an earlier day (GasBuddy blocked) */
   .dg-stale { margin:0 20px 12px; background:#fdf6e7; border:1px solid #e8cf9a; border-radius:6px;
               padding:7px 11px; font-size:11px; line-height:1.45; color:#7a5b1e; }
   .dg-stale strong { font-weight:700; }
@@ -110,7 +110,7 @@
 <div class="digest-card" id="card">
   <div class="dg-unavail">Loading…</div>
 </div>
-<script src="./widget-logic.js?v=15"></script>
+<script src="./widget-logic.js?v=16"></script>
 <script>
 (function () {
   'use strict';
@@ -198,7 +198,6 @@
   function render(data, ctx, hist, heat) {
     var sw = (data.statewide && data.statewide.current_avg) || {};
     var reg = sw.regular;
-    var aaa = data.aaa || {};
     var L = self.WprGasLogic;
 
     // Metros with a plausible regular price (fresh + carried-forward)
@@ -230,8 +229,8 @@
       + ' (highest)</span><span class="pr">' + price(highest[1]) + '</span></div>';
 
     // Change since a week / month / year ago. L.changeLadder() picks the source
-    // per row: WPR's own daily tracking where it reaches, AAA (labelled, and
-    // dated when it has stopped updating) for the rest.
+    // per row: WPR's own daily tracking, and EIA's Midwest survey (labelled)
+    // for the year.
     var trendHtml = '';
     if (L && hist) {
       var own = [], sinceM = L.methodSince(hist);
@@ -239,11 +238,11 @@
         var v = hist[k] && hist[k].statewide && hist[k].statewide.regular, t = L.historyKeyTime(k);
         if (typeof v === 'number' && (sinceM == null || t >= sinceM)) own.push({ t: t, price: v });
       });
-      var rows = L.changeLadder({ series: own, aaa: data.aaa, context: ctx, fuel: 'regular', todayKey: data.price_date })
+      var rows = L.changeLadder({ series: own, context: ctx, fuel: 'regular', todayKey: data.price_date })
         .filter(function (r) { return r.key !== 'yesterday'; });
       if (rows.length) {
         trendHtml = '<div class="dg-trend-cap">Statewide change since</div>' + rows.map(function (r) {
-          var src = r.source === 'wpr' ? '' : ' <span class="src">' + (r.source === 'eia' ? 'Midwest' : 'AAA') + '</span>';
+          var src = r.source === 'eia' ? ' <span class="src">Midwest</span>' : '';
           return trendRow(r.label.replace(/^A /, '').replace(/^./, function (c) { return c.toUpperCase(); }) + src, r.c / 100, 0);
         }).join('');
       }
@@ -257,8 +256,7 @@
     ) : '';
 
 
-    // Wisconsin beside EIA's weekly Midwest and U.S. averages (the neighboring
-    // states line this replaced was AAA's, unreachable since 2026-12-04).
+    // Wisconsin beside EIA's weekly Midwest and U.S. averages.
     var nbHtml = '';
     var cmp = L ? L.regionCompare({ wi: reg, context: ctx, fuel: 'regular', todayKey: data.price_date }) : null;
     if (cmp) {
@@ -318,14 +316,14 @@
     var blurbText = (data.summary && data.summary.blurb) || '';
     var blurbHtml = blurbText ? '<div class="dg-blurb">' + blurbText + '</div>' : '';
 
-    // The card carries two sources with independent freshness. When GasBuddy is
-    // blocked, AAA still refreshes, so the station figures can be older than the
-    // trend beside them. Email readers can't check a timestamp, so say it outright.
-    var aaaAhead = L ? L.aaaAge(aaa, data.price_date) : null;   // negative: AAA is newer
-    var staleHtml = (aaaAhead != null && aaaAhead < 0)
+    // When GasBuddy is blocked the station figures are carried forward, while
+    // the EIA lines beside them keep refreshing. Email readers can't check a
+    // timestamp, so a card rendered on a later day than its prices says so.
+    var now = new Date();
+    var behind = L ? Math.round((Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()) - L.historyKeyTime(data.price_date)) / 864e5) : 0;
+    var staleHtml = behind >= 1
       ? '<div class="dg-stale">Station and metro prices are from <strong>'
-        + longDate(data.price_date) + '</strong>, the latest available. '
-        + 'The statewide trend is current as of ' + longDate(aaa.as_of) + '.</div>'
+        + longDate(data.price_date) + '</strong>, the latest available.</div>'
       : '';
 
     // Plain-text version of the card for readers who see no images (and for the

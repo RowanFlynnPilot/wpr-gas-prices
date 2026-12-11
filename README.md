@@ -38,8 +38,8 @@ The scraper pulls from the cloud — no proxies, no paid services beyond a free 
    trends, plus the U.S. national average and WTI crude for context. EIA also
    supplies the **year-ago** comparison (the Midwest average against the same week
    last year, always labelled "Midwest") and the **"Wisconsin and the region"**
-   line. Both used to come from AAA, whose site began turning away automated
-   requests on Dec. 4, 2026; WPR's own year-ago figure becomes possible in late
+   line. (Both came from AAA until its site began turning away automated
+   requests on Dec. 4, 2026; AAA is no longer used.) WPR's own year-ago figure becomes possible in late
    November 2027, a year after in-town tracking began. Requires a free
    `EIA_API_KEY`; if it's missing, this part is simply skipped and everything else
    still works.

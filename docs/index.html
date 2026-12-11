@@ -429,7 +429,7 @@
   </div>
 </noscript>
 <!-- Shared, unit-tested logic. Bump ?v= whenever its API changes (see the file's header). -->
-<script src="./widget-logic.js?v=15"></script>
+<script src="./widget-logic.js?v=16"></script>
 <script src="./wi-outline.js?v=1"></script>
 <script>
 (function() {
@@ -553,12 +553,6 @@
   const previousReading = (key, fuel) => L.previousReading(historyData, data?.price_date, key, fuel);
   const comparisonLabel = prevKey => L.comparisonLabel(data?.price_date, prevKey);
   const freshnessLabel = () => L.freshness(data.scraped_at, data.price_date, Date.now());
-
-  // A period's statewide value from AAA's table (today/yesterday/week/month/year).
-  // AAA is the statewide-trend source; GasBuddy stays the live station/metro source.
-  function aaaPeriodValue(periodKey, fuel) {
-    return data?.aaa?.[periodKey]?.[fuel] ?? null;
-  }
 
   // ── Render ──
   // Tell the embedding page our current height so the iframe can auto-fit
@@ -804,7 +798,6 @@
   // Wisconsin beside the Midwest and the U.S. on one price line. Wisconsin is
   // the header's figure (WPR's average of today's station prices); the other two
   // are EIA's weekly survey, drawn hollow and footnoted as a different method.
-  // (Until 2026-12 this line was Wisconsin among its neighbors, all AAA.)
   function buildBorderStrip(W) {
     const cmp = L.regionCompare({ wi: data?.statewide?.current_avg?.[activeFuel], context: contextData, fuel: activeFuel, todayKey: data?.price_date });
     if (!cmp) return '';
@@ -841,7 +834,7 @@
   // ── Statewide Tab ──
   // The first screen every reader sees. Leads with a headline and a 30-day line
   // from WPR's own daily statewide readings (the header's source too), then
-  // today's spread across stations, then AAA's longer comparisons as bars around
+  // today's spread across stations, then the changes since earlier dates as bars around
   // zero: the old version drew each price as a bar from zero, which mostly
   // showed that prices are positive.
   // Comparisons use only readings taken the current way (L.methodSince); charts
@@ -1057,10 +1050,10 @@
   const currentPriceOk = m => typeof m?.current_avg?.[activeFuel] === 'number';
 
   // Change-since bars around zero. Which source each row comes from is decided
-  // in L.changeLadder(): WPR's own daily tracking where it reaches, AAA to fill a
-  // period WPR can't cover yet while AAA is current, EIA's Midwest survey for the year.
+  // in L.changeLadder(): WPR's own daily tracking for the day, week and month,
+  // EIA's Midwest survey for the year.
   function buildChangeLadder() {
-    const rows = L.changeLadder({ series: sameMethod(statewideSeries(activeFuel)), aaa: data?.aaa, context: contextData, fuel: activeFuel, todayKey: data?.price_date });
+    const rows = L.changeLadder({ series: sameMethod(statewideSeries(activeFuel)), context: contextData, fuel: activeFuel, todayKey: data?.price_date });
     if (!rows.length) return '';
     const maxC = Math.max(...rows.map(r => Math.abs(r.c)), 1);
     // Zero sits at the edge when every change has the same sign, so the bars use
@@ -1073,7 +1066,7 @@
       const text = r.c === 0 ? 'no change' : `${r.c > 0 ? '+' : '−'}${L.centsText(r.c / 100)}`;
       return `
         <div class="wpr-ladder-row">
-          <span class="wpr-ladder-label" title="${{ aaa: 'AAA average', eia: 'EIA Midwest average' }[r.source] || 'WPR statewide average'} then: ${money2(r.then)}">${r.label}${r.source === 'wpr' ? '' : ` <span class="wpr-ladder-src">${r.source === 'eia' ? 'Midwest · EIA' : 'AAA'}</span>`}</span>
+          <span class="wpr-ladder-label" title="${r.source === 'eia' ? 'EIA Midwest average' : 'WPR statewide average'} then: ${money2(r.then)}">${r.label}${r.source === 'eia' ? ' <span class="wpr-ladder-src">Midwest · EIA</span>' : ''}</span>
           <span class="wpr-ladder-track" style="--zero:${zero}%"><i class="wpr-ladder-bar ${cls}" style="${r.c >= 0 ? `left:${zero}%;transform-origin:left` : `right:${100 - zero}%;transform-origin:right`};width:${w}%"></i></span>
           <span class="wpr-ladder-c ${cls}-color">${text}</span>
         </div>`;

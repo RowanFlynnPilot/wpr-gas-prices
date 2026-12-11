@@ -25,7 +25,7 @@ already fresh** (`$FreshHours = 10`, plus every metro non-stale):
 |---|---|---|
 | What | `.github/workflows/update-gas-prices.yml` | `scripts/update-gas-prices.ps1` |
 | When | 15:00 + 03:00 **UTC** (drifts hours — see below) | 7am + 7pm **Central** (Task Scheduler `WPRGasPrices-Update`) |
-| Does | Full scrape: GasBuddy stations/metros, AAA, EIA, digest PNG — but **skips GasBuddy** (`SKIP_GASBUDDY=1`) when the published data is <2h old and complete | The same, but **only if** CI's data is >10h old or has stale metros |
+| Does | Full scrape: GasBuddy stations/metros, EIA, digest PNG — but **skips GasBuddy** (`SKIP_GASBUDDY=1`) when the published data is <2h old and complete | The same, but **only if** CI's data is >10h old or has stale metros |
 
 Nothing needs switching if CI starts failing: `scraped_at` stops advancing (or cities
 come back stale), the freshness gate opens, and the local run takes over by itself.
@@ -45,7 +45,7 @@ runners therefore treat push races as normal events rather than anomalies:
 
 The local script refuses to run off `main` (it publishes), warns when `EIA_API_KEY`
 is unset, and reports the run's health from `docs/scrape_status.json`. A fatal exit
-**or any run short of healthy** (degraded, AAA-only, both sources down) files a
+**or any run short of healthy** (degraded, GasBuddy unreachable, a stale source) files a
 **"Local gas-price runner failing"** GitHub issue (best-effort, via `gh`),
 auto-closed by the next healthy run — Task Scheduler swallows console output, so
 this is the only way local failures surface. A degraded local run used to exit 0 in
@@ -80,26 +80,21 @@ Python scraper  ──▶  GitHub Actions cron  ──▶  static JSON in /docs
    - **Rotation cannot beat a pure IP-reputation block.** Cloudflare hard-403s the
      Actions datacenter IP for stretches at a time (it did so on every run from
      2026-07-28 to 08-01). When that happens the scrape aborts → GasBuddy data is
-     carried forward, AAA still refreshes, and the run alerts.
+     carried forward, EIA still refreshes, and the run alerts.
    - Query: `LocationBySearchTerm` → `stations.results[]` (name, address, prices).
-2. **AAA** (`gasprices.aaa.com/?state=WI`) — the **statewide trend** source
-   (today / yesterday / week / month / year, all four fuels). Server-rendered table,
-   parsed with `parse_aaa()` (column order Regular, Mid-Grade, Premium, Diesel).
-   - **Deliberately independent of GasBuddy.** `scrape_aaa()` takes no session and
-     uses plain `requests` (AAA has no bot wall), and `main()` calls it *before* and
-     *outside* the GasBuddy try-block. This is load-bearing: AAA used to be fetched
-     inside `scrape_gasbuddy()`, so a Cloudflare block froze the statewide trend too.
-     Don't re-couple them.
-   - Carried forward by `merge_with_previous()` only if AAA itself fails.
-   - Our own `gas_prices_history.json` still backs the GasBuddy day-over-day deltas
-     on the hero and per-metro rows (same-source, clean).
-   - `scrape_neighbors()` fetches the same AAA page for **MN, IA, IL, MI**
-     (`NEIGHBOR_STATES`) → `data["neighbors"]`, powering the Statewide tab's
-     "Across the border" strip. Best-effort per state, carried forward when
-     unreachable, refreshed by `publish_aaa_only()` during GasBuddy blocks.
+2. **WPR's own history** (`docs/gas_prices_history.json`) — every day/week/month
+   comparison: the hero and per-metro deltas, the Statewide bars, the blurb's
+   trend and the story nudge. Same source and sampling method as the figure it is
+   compared with.
+   - **AAA is retired (2026-12-11).** It used to supply the statewide trend and a
+     neighboring-states strip. Its site went behind a Cloudflare browser challenge
+     on 2026-12-04; the scraper no longer fetches it and no code reads `aaa` or
+     `neighbors` (older `gas_prices.json` files carried those blocks —
+     `refresh_summary()` drops them). Don't bring it back by defeating the challenge.
 3. **EIA API** (`api.eia.gov/v2`) — weekly Midwest (PADD 2, `duoarea=R20`) trend
-   series for the chart, plus national reg-gas avg (`duoarea=NUS`) and WTI crude
-   (`RWTC`) for the context strip. Requires `EIA_API_KEY`; **skipped silently if unset**.
+   series for the chart; `eia_context.json` holds the Midwest's latest week and
+   same-week-last-year per fuel (the **year-ago** comparison), the U.S. average per
+   fuel (`duoarea=NUS`) and WTI crude (`RWTC`). Requires `EIA_API_KEY`; **skipped silently if unset**.
 4. **EIA heating fuels** (same key) — `fetch_eia_heating()` → `docs/eia_heating.json`
    for the **Home Heating** tab. `HEATING_SERIES`: Wisconsin residential **propane**
    (`petroleum/pri/wfr`, `EPLLPA`/`PRS`) and **heating oil** (`EPD2F`/`PRS`) from the
@@ -109,9 +104,10 @@ Python scraper  ──▶  GitHub Actions cron  ──▶  static JSON in /docs
    per-city or per-dealer equivalent of GasBuddy for these fuels, and the tab says so.
    Each series is independent (a failed one is absent, not fatal).
 
-> **Source split:** GasBuddy = live station/metro/cheapest data + the hero average;
-> AAA = the statewide historical trend. Both are labeled in the UI. The two current
-> averages differ slightly by methodology — that's expected, not a bug.
+> **Source split:** GasBuddy = every Wisconsin price (stations, metros, the hero
+> average, and through our history its trend); EIA = the Midwest and U.S.
+> benchmarks, including the year-ago change. EIA figures are always labelled as the
+> region's or the nation's, never as Wisconsin's.
 
 ## File map
 
@@ -129,7 +125,7 @@ Python scraper  ──▶  GitHub Actions cron  ──▶  static JSON in /docs
 | `.github/workflows/tests.yml` | CI: runs pytest on push/PR | Rarely |
 | `docs/index.html` | The widget UI, full 720px layout (reads the JSON) | Yes — design/colors |
 | `docs/index-compact.html` | Compact 360px widget variant for narrow embeds (same JSON) | Yes — keep in sync with index.html |
-| `docs/widget-logic.js` | Pure logic shared by both widgets (deltas, history ordering, station extremes, sorting, escaping, trend story, map bins) | Yes — with its tests; bump `?v=` in **all four** pages (index, compact, digest, social; now 15) |
+| `docs/widget-logic.js` | Pure logic shared by both widgets (deltas, history ordering, station extremes, sorting, escaping, trend story, map bins) | Yes — with its tests; bump `?v=` in **all four** pages (index, compact, digest, social; now 16) |
 | `docs/wi-outline.js` | Wisconsin outline path + projection constants for the Metro tab map | **Never by hand** — `scripts/build-wi-outline.py` generates it |
 | `scripts/build-wi-outline.py` | One-off: Natural Earth 1:10m states (lakes clipped) → projected, simplified `docs/wi-outline.js` | Rarely |
 | `tests/widget-logic.test.mjs` | Node tests for that file — evaluates the exact script the browser loads | Yes — when changing widget logic |
@@ -173,16 +169,7 @@ Python scraper  ──▶  GitHub Actions cron  ──▶  static JSON in /docs
   "statewide": {
     "current_avg": { "regular": 0.0, "mid_grade": 0.0, "premium": 0.0, "diesel": 0.0 },
     "low": { ... }, "high": { ... }
-    // No time comparisons here — the statewide trend lives in "aaa" below.
-  },
-  "aaa": {                                      // AAA statewide trend (or {} / carried-forward)
-    "as_of": "mm/dd/yy",
-    "current":   { "regular": 0.0, "mid_grade": 0.0, "premium": 0.0, "diesel": 0.0 },
-    "yesterday": { ... }, "week_ago": { ... }, "month_ago": { ... }, "year_ago": { ... }
-  },
-  "neighbors": {                                // AAA current averages for bordering states
-    "as_of": "mm/dd/yy",                        // (or {} / carried-forward)
-    "states": { "MN": { "name": "Minnesota", "current": { "regular": 0.0, ... } }, ... }
+    // No time comparisons here — those come from gas_prices_history.json.
   },
   "metros": {
     "Wausau": {
@@ -254,12 +241,9 @@ Python scraper  ──▶  GitHub Actions cron  ──▶  static JSON in /docs
     from the displayed cents.
   - EIA figures more than 14 days older than `price_date` (`L.EIA_KEEP_DAYS`) are
     not shown; `source_problems()` alerts on that, and on a missing year-ago.
-  - AAA and the neighbor pages are still fetched best-effort and stored
-    (`data["aaa"]`, `data["neighbors"]`), and a *current* AAA block still fills a
-    day/week/month row WPR can't cover (`L.AAA_FRESH_DAYS`), but AAA staleness is
-    **not** a source problem any more: an alert nobody can act on hides the next
-    real one. Sections of this file that call the trend "AAA-internal", or
-    describe the "Across the border" strip, predate this.
+  - The AAA fetch, parser, `aaa`/`neighbors` blocks, `aaa_updated`/`aaa_only`
+    status fields and the AAA fill-in rows were all removed on 2026-12-11. A
+    period WPR's history can't reach yet simply has no row.
 - **Alerts say a thing once.** alert.sh stamps each issue/comment with a hidden
   `<!-- state: kind|problems-without-digits -->` marker and comments on an open
   issue only when that state changes (#72 got a "still unhealthy" comment per run).
@@ -288,13 +272,14 @@ Python scraper  ──▶  GitHub Actions cron  ──▶  static JSON in /docs
   Regular, since the national series is regular gasoline).
 - **Newsroom blurb.** `build_summary()` writes a quotable `summary` blurb into
   `gas_prices.json` each run; the Statewide tab shows it with a Copy button. Headline
-  average is GasBuddy; the trend ("down 26¢ from a week ago … per AAA") is AAA-internal.
+  average is GasBuddy; the week/month trend is WPR's own history ("by WPR's daily
+  tracking") and the year-ago sentence is the Midwest's, per EIA.
   `history_extreme_note()` appends a milestone clause ("— the highest since June 4")
   from our own history when today's figure is the most extreme reading in 30+ days;
   it stays quiet below 60 days of history or when the milestone is recent.
 - **Story nudge on notable moves.** `detect_notable_move()` flags statewide regular
   moves past `NOTABLE_DAY_MOVE` (5¢ vs yesterday) or `NOTABLE_WEEK_MOVE` (10¢ vs a
-  week ago), AAA-internal, into `scrape_status.json` with a ready-to-quote sentence.
+  week ago), from WPR's own history, into `scrape_status.json` with a ready-to-quote sentence.
   Both runners keep one **"Fuel Watch: notable gas-price move"** issue (same title,
   so they dedup each other). Whether the thread already reports the current move is
   decided in one tested place — `scrape_gas_prices.py --nudge-check` (thread on
@@ -374,7 +359,7 @@ Python scraper  ──▶  GitHub Actions cron  ──▶  static JSON in /docs
   typical 12/15/19/26-gal tanks) × the chosen city's average for the active fuel
   (`L.fillUp()`): today's cost, vs a week ago from the city's own history (omitted
   when there's no reading 7–10 days back), the cheapest listed station (shown only
-  when it saves 50¢+), and AAA's statewide year-over-year change. Vehicle and city
+  when it saves 50¢+), and the Midwest's year-over-year change (`L.midwestYear()`, labelled). Vehicle and city
   are remembered in `localStorage` (`wpr-gas-vehicle` / `wpr-gas-city`) behind
   try/catch; without storage it defaults to a sedan in Wausau.
 - **Motion is entrance-only and opt-out.** `render()` sets `.wpr-enter` on the tab
@@ -433,12 +418,12 @@ Python scraper  ──▶  GitHub Actions cron  ──▶  static JSON in /docs
   and dek come from `L.statewideStory()` on WPR's daily statewide series (the same
   source as the header): the week's move if it is 5¢+, else the month's, else
   "holding steady", plus "the highest since …" from our history. Below: today's
-  cheapest/average/priciest station with the city compare, then AAA's
-  yesterday/week/month/year as change-only bars titled "Change in AAA's statewide
-  average" (no AAA price level on the tab: a second "today" figure beside the
-  GasBuddy header read as a contradiction), `buildBorderStrip()` — Wisconsin and
-  its neighbors on one price line, all AAA, with the EIA U.S. average as a hollow,
-  footnoted dot — and the newsroom blurb in a closed-by-default `<details>`. Today's
+  cheapest/average/priciest station with the city compare, then the
+  yesterday/week/month/year changes as bars titled "Change in the statewide
+  average since…" (`L.changeLadder()`; the year row is tagged "Midwest · EIA"),
+  `buildBorderStrip()` — Wisconsin beside the EIA Midwest and U.S. averages on one
+  price line, EIA dots hollow and footnoted
+  — and the newsroom blurb in a closed-by-default `<details>`. Today's
   price appears only in the header and the chart's end label; the middle card shows
   the station price spread until a city is picked (inline "Compare" picker on the
   range bar). WTI crude moved to the Price Trends hint line. The 30-day chart
@@ -449,9 +434,6 @@ Python scraper  ──▶  GitHub Actions cron  ──▶  static JSON in /docs
   and change from the day before. Default height (re-measured 2026-10-26 after
   the chart grew to 116px: 944/950px at frame widths 720/600, 956px at 343) fits the published `clamp(960px, calc(1640px - 131vw),
   1300px)`; keep it under 960px at 600px+ or the embed code has to change.
-- **Statewide trend = AAA.** `parse_aaa()`/`scrape_aaa()` populate `data["aaa"]`; the
-  Statewide "over time" bars and the blurb's trend both read it. The hero "vs
-  yesterday" stays GasBuddy-history (same source as the hero number).
 - **Statewide average is station-count weighted.** `compute_statewide()` weights
   each city's average by how many stations it reported, so the figure equals the
   pooled mean of all stations (market-weighted) rather than an equal-per-city mean.
@@ -461,12 +443,12 @@ Python scraper  ──▶  GitHub Actions cron  ──▶  static JSON in /docs
   carries forward the previous value, tags it `stale` + `stale_from`, and
   `recalculate_statewide()` recomputes averages. Stale entries are excluded from
   `gas_prices_history.json`.
-- **Fail-soft on GasBuddy; AAA and EIA still land.** If the GasBuddy scrape throws,
-  `publish_aaa_only()` rewrites `gas_prices.json` with **just** the refreshed AAA
-  block (plus a rebuilt `summary`, which quotes AAA's legs). `statewide`, `metros`,
-  `price_date` and `scraped_at` are left byte-identical, so the widget's "Updated N
-  ago" label keeps telling the truth about the station data while the statewide trend
-  stays current. If AAA is down too, the file is not touched at all. EIA always runs.
+- **Fail-soft on GasBuddy; EIA still lands.** If the GasBuddy scrape throws (or
+  returns no cities, or is skipped), `refresh_summary()` rewrites `gas_prices.json`
+  only to rebuild the `summary` blurb. `statewide`, `metros`, `price_date` and
+  `scraped_at` are left as they were, so the widget's "Updated N ago" label keeps
+  telling the truth about the station data; if the blurb comes out the same the
+  file is not touched at all. EIA always runs.
 - **History keys are dates, never strings.** Keys are `mm/dd/yy`; a string sort
   orders them month-major and mixes years (legacy entries were also written unpadded,
   which once sorted March *after* July and made the hero compare against a
@@ -494,20 +476,20 @@ Python scraper  ──▶  GitHub Actions cron  ──▶  static JSON in /docs
   with `{}` in one commit. The refusal is reported as a source problem (below).
 - **All "as of" dates are Wisconsin dates.** `central_date()` / `central_date_key()`
   (`America/Chicago`, via `tzdata` — Windows has no zone database) stamp
-  `price_date`, AAA/neighbor `as_of`, and history keys. The 03:00 UTC cron lands at
+  `price_date` and history keys. The 03:00 UTC cron lands at
   10pm Central and used to label the evening's data with *tomorrow's* date.
   `scraped_at` stays a UTC instant.
 - **Every source is freshness-checked, not just GasBuddy.** `source_problems()` runs
-  at the end of each run against what's on disk (AAA/neighbors `as_of` > 3 days, EIA
-  weekly/context > 14 days, heating > 14 days but only between Oct 15 and Mar 31 —
+  at the end of each run against what's on disk (EIA
+  weekly/context > 14 days, a missing Midwest year-ago, heating > 14 days but only between Oct 15 and Mar 31 —
   `in_heating_season()`), plus the history refusal above. Anything listed in
   `scrape_status.json["source_problems"]` makes **both** runners alert, even when
-  GasBuddy was perfect. Before this, an AAA layout change or a renamed EIA code would
+  GasBuddy was perfect. Before this, a renamed EIA code would
   have carried the old block forward forever while every run reported healthy.
 - **CI skips GasBuddy when the data is already fresh.** The "Decide whether GasBuddy
   needs scraping" step sets `SKIP_GASBUDDY=1` if `gas_prices.json` is under 2h old
-  with no stale metros; `main()` then runs the `publish_aaa_only()` path (AAA,
-  neighbors, blurb, EIA, heating, digest all still refresh) and reports
+  with no stale metros; `main()` then runs the `refresh_summary()` path (blurb,
+  EIA, heating, digest all still refresh) and reports
   `gasbuddy_skipped: true`, which the alert treats as healthy. Two full scrapes close
   together — a manual dispatch after the cron, or drift bunching runs — is exactly
   what trips the per-IP rate limit (it did on 2026-09-25).
@@ -521,15 +503,14 @@ Python scraper  ──▶  GitHub Actions cron  ──▶  static JSON in /docs
   `run_health` is assembled in `scrape_gasbuddy()` and popped before `gas_prices.json`
   is written — it never lands in the live file. `write_status()` always seeds
   `cities_fresh`/`cities_total`/`failed_cities` so a scrape that aborts before
-  reaching any city reports `0/22` rather than `?/?`, and records `aaa_updated` /
-  `aaa_only` (so the alert can say whether the statewide trend still refreshed) and
+  reaching any city reports `0/22` rather than `?/?`, and records
   `notable_move` (the story nudge, see above).
 - **Parsing is extracted for testability.** `parse_station_results()`,
-  `extract_cheapest_stations()`, `parse_aaa()`, `build_summary()`,
+  `extract_cheapest_stations()`, `weekly_benchmark()`, `build_summary()`,
   `history_key_date()`, `normalize_history_keys()`, and `latest_eia_value()` are pure
   functions covered by `tests/test_scrape.py`; run `pytest -q` after touching scraper
-  logic. **Tests must not hit the network** — the `main()` tests stub `scrape_aaa`
-  alongside `scrape_gasbuddy` and the EIA fetchers; if the suite suddenly takes
+  logic. **Tests must not hit the network** — the `main()` tests stub
+  `scrape_gasbuddy` and the EIA fetchers; if the suite suddenly takes
   seconds instead of ~0.5s, something is making a real request.
 - **Widget logic is shared and tested.** Anything that computes (rather than draws)
   lives in `docs/widget-logic.js`, loaded by both widgets as `widget-logic.js?v=N` and
@@ -543,7 +524,7 @@ Python scraper  ──▶  GitHub Actions cron  ──▶  static JSON in /docs
   quiet "unavailable" state as a missing data file.
 - **The data contract gates publishing.** `tests/data-contract.test.mjs` runs the
   real widget logic against the actual `docs/*.json` — every metro's fields, the
-  AAA/neighbor blocks, history depth and key format, EIA/heating shapes. It runs in
+  history depth and key format, the EIA benchmarks, EIA/heating shapes. It runs in
   the Tests workflow against the committed files, and in the update workflow
   **against the scraper's fresh output before the commit**: on failure the previous
   data files are restored with `git checkout`, the digest renders from them,
@@ -630,7 +611,7 @@ Python scraper  ──▶  GitHub Actions cron  ──▶  static JSON in /docs
   `data-ready` still means "everything drawn" — keep them there.
   - **Re-renders on both daily runs.** The Node / Playwright / render / commit steps
     carry `if: ${{ !cancelled() }}` so a hard scraper failure can't skip the digest —
-    AAA and EIA may have refreshed even when GasBuddy didn't. The PNG only *commits*
+    EIA may have refreshed even when GasBuddy didn't. The PNG only *commits*
     when its pixels actually change, so an unchanged day is a no-op, not churn.
   - **The digest leads with the widget's headline.** `L.statewideStory()` on regular
     (plus its "highest since …" line) sits under the masthead, so email, social card
@@ -651,9 +632,9 @@ Python scraper  ──▶  GitHub Actions cron  ──▶  static JSON in /docs
     (`render-digest.mjs <url> <out> .social-card 1080 1`), and both runners commit it.
     Its headline is `L.statewideStory()` on regular, so it says what the widget says.
     Keep it exactly 1080×1080: the card overflows silently if text wraps.
-  - **Mixed freshness is stated on the card.** It carries two sources with independent
-    freshness; when `aaa.as_of` differs from `price_date` (GasBuddy blocked) an amber
-    notice names both dates. Email readers can't check a timestamp — don't drop it.
+  - **Old station prices are stated on the card.** When `price_date` is earlier
+    than the day the card is rendered (GasBuddy blocked) an amber notice gives the
+    date. Email readers can't check a timestamp — don't drop it.
 
 ## Commands
 
@@ -706,10 +687,9 @@ cd docs && python -m http.server 8000   # then open http://localhost:8000
 - [x] ~~Harden the Fuel Insights price regex.~~ Superseded: Fuel Insights is defunct
   (page no longer serves data) and was removed entirely; statewide comparisons now
   come from our own history.
-- [x] **Decouple AAA from GasBuddy** so a Cloudflare block can't freeze the
-  statewide trend (`scrape_aaa()` + `publish_aaa_only()`).
+- [x] ~~Decouple AAA from GasBuddy.~~ Superseded: AAA was retired on 2026-12-11.
 - [x] **Fix date-ordering of history keys** in the scraper and both widgets.
-- [ ] **Metro + per-station data still goes stale during a GasBuddy IP block.** AAA
-  only covers statewide. The known fix is routing GasBuddy through a residential
+- [ ] **Metro + per-station data still goes stale during a GasBuddy IP block.**
+  The known fix is routing GasBuddy through a residential
   proxy (~$3–6/mo, one new repo secret) — deferred by choice, not blocked. If metro
   staleness starts mattering to the newsroom, that's the lever.

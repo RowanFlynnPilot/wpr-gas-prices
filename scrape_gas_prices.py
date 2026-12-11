@@ -96,11 +96,6 @@ DEFAULT_OUTPUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "docs"
 
 GASBUDDY_HOME    = "https://www.gasbuddy.com/home"
 GASBUDDY_GRAPHQL = "https://www.gasbuddy.com/graphql"
-AAA_URL          = "https://gasprices.aaa.com/?state=WI"
-
-# States bordering Wisconsin, for the widget's "across the border" strip.
-# AAA serves every state from the same plainly-rendered page (?state=XX).
-NEIGHBOR_STATES = {"MN": "Minnesota", "IA": "Iowa", "IL": "Illinois", "MI": "Michigan"}
 
 # Entry pages tried when hunting for the CSRF token. Cloudflare's bot rules are
 # per-route, so a block on /home doesn't always mean the site is unreachable.
@@ -110,17 +105,6 @@ GASBUDDY_ENTRY_URLS = [GASBUDDY_HOME, "https://www.gasbuddy.com/"]
 # different TLS/JA3 + HTTP2 fingerprint; Cloudflare scores them independently, so
 # rotating costs nothing and occasionally clears a block a single profile can't.
 IMPERSONATE_PROFILES = ["chrome", "chrome131", "chrome124", "safari17_0"]
-
-# AAA is served plainly (no bot wall), so a normal browser UA is all it needs.
-BROWSER_HEADERS = {
-    "User-Agent": ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
-                   "(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"),
-    "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
-    "Accept-Language": "en-US,en;q=0.9",
-}
-
-# AAA's state table column order (Regular | Mid | Premium | Diesel)
-AAA_FUELS = ["regular", "mid_grade", "premium", "diesel"]
 
 # GraphQL query: stations with prices + statewide trend data
 LOCATION_QUERY = (
@@ -442,106 +426,6 @@ def scrape_city_graphql(session, city_name: str, search_term: str, headers: dict
     return city_data
 
 
-# ---------------------------------------------------------------------------
-# AAA — statewide historical comparisons (today / yesterday / week / month / year)
-# ---------------------------------------------------------------------------
-
-def parse_aaa(html: str) -> dict:
-    """Parse AAA's Wisconsin state table into per-period, per-fuel averages.
-
-    AAA serves a server-rendered table whose first rows are the statewide averages:
-    each period ("Current/Yesterday/Week Ago/Month Ago/Year Ago Avg.") is followed by
-    four prices in column order Regular, Mid-Grade, Premium, Diesel. Pure/testable.
-    Returns {} if the statewide regular figure can't be found.
-    """
-    text = re.sub(r"<[^>]+>", " ", html)
-    text = re.sub(r"\s+", " ", text)
-
-    result: dict = {}
-    for label, key in [("Current Avg", "current"), ("Yesterday Avg", "yesterday"),
-                       ("Week Ago Avg", "week_ago"), ("Month Ago Avg", "month_ago"),
-                       ("Year Ago Avg", "year_ago")]:
-        m = re.search(rf"{label}\.?\s*\$(\d+\.\d+)\s*\$(\d+\.\d+)\s*\$(\d+\.\d+)\s*\$(\d+\.\d+)", text)
-        if not m:
-            continue
-        prices = {fuel: float(g) for fuel, g in zip(AAA_FUELS, m.groups()) if 1.0 < float(g) < 10.0}
-        if prices:
-            result[key] = prices
-
-    return result if result.get("current", {}).get("regular") else {}
-
-
-def describe_fetch_error(e: Exception) -> str:
-    """A short reason for a failed fetch: 'refused the request (HTTP 403)' etc."""
-    code = getattr(getattr(e, "response", None), "status_code", None)
-    if code in (401, 403, 429):
-        return f"AAA refused the request (HTTP {code}) - the runner is being blocked, the page has not changed"
-    if code:
-        return f"HTTP {code}"
-    return type(e).__name__
-
-
-def scrape_aaa() -> dict:
-    """Fetch AAA's Wisconsin page and parse the statewide comparison table.
-
-    Deliberately independent of the GasBuddy scrape: AAA is served plainly (no
-    Cloudflare bot wall), so it uses `requests` and its own connection. That means
-    the statewide trend keeps refreshing on every run even when GasBuddy is blocked.
-    Stamps its own `as_of` so downstream staleness is always visible.
-    """
-    log.info("Scraping AAA for Wisconsin statewide trend...")
-    try:
-        resp = requests.get(AAA_URL, headers=BROWSER_HEADERS, timeout=20)
-        resp.raise_for_status()
-        html = resp.text
-    except Exception as e:
-        log.warning("  AAA fetch failed: %s (%s)", e, describe_fetch_error(e))
-        return {}
-    aaa = parse_aaa(html)
-    if aaa:
-        aaa["as_of"] = central_date_key()
-        log.info("  AAA: reg now=$%s, year ago=$%s",
-                 aaa.get("current", {}).get("regular"),
-                 aaa.get("year_ago", {}).get("regular"))
-    else:
-        log.warning("  AAA: the page loaded but its price table could not be read (layout change?)")
-    return aaa
-
-
-def scrape_neighbors() -> dict:
-    """Fetch AAA current averages for the four states bordering Wisconsin.
-
-    Powers the widget's "across the border" strip. Same plain-requests path as
-    scrape_aaa() and equally independent of GasBuddy. Best-effort per state;
-    returns {} if nothing parsed, so merge_with_previous() carries the last
-    good block forward.
-    """
-    log.info("Scraping AAA for neighboring states (%s)...", ", ".join(NEIGHBOR_STATES))
-    states: dict = {}
-    for code, name in NEIGHBOR_STATES.items():
-        try:
-            resp = requests.get(f"https://gasprices.aaa.com/?state={code}",
-                                headers=BROWSER_HEADERS, timeout=20)
-            resp.raise_for_status()
-            current = parse_aaa(resp.text).get("current")
-            if current:
-                states[code] = {"name": name,
-                                "current": {k: round(v, 3) for k, v in current.items()}}
-            else:
-                log.warning("  AAA %s: could not parse state table", code)
-        except Exception as e:
-            log.warning("  AAA %s fetch failed: %s", code, e)
-        time.sleep(1)
-    if not states:
-        return {}
-    log.info("  Neighbors: %s", {c: s["current"].get("regular") for c, s in states.items()})
-    return {"as_of": central_date_key(), "states": states}
-
-
-# ---------------------------------------------------------------------------
-# Main GasBuddy scrape
-# ---------------------------------------------------------------------------
-
 def compute_statewide(metros: dict) -> dict:
     """Statewide current_avg / low / high across metros.
 
@@ -643,9 +527,6 @@ def scrape_gasbuddy() -> dict:
 
     today = central_date_key()
 
-    # NOTE: AAA is scraped independently in main() — it must not share this
-    # function's failure path, or a GasBuddy block would also freeze the
-    # statewide trend (which AAA can still serve just fine).
     return {
         "source":      "GasBuddy",
         "source_url":  "https://www.gasbuddy.com/gasprices/wisconsin",
@@ -858,7 +739,7 @@ def weekly_benchmark(entries: list | None) -> dict | None:
     Returns {"price", "as_of"} and, when a reading exists within
     YEAR_AGO_TOLERANCE_DAYS of 52 weeks back, {"year_ago", "year_ago_as_of"}.
     This is the year-over-year comparison the widgets quote: WPR's own in-town
-    record began 2026-11-21, and AAA, which used to supply it, is unreachable.
+    record began 2026-11-21 (AAA supplied it until its site shut out scrapers).
     """
     pts = []
     for e in entries or []:
@@ -1232,14 +1113,6 @@ def merge_with_previous(data: dict, previous_data: dict) -> None:
     if not previous_data:
         return
 
-    # Carry forward AAA's statewide trend if this run couldn't fetch it (its `as_of`
-    # date stays from the previous run, so staleness is visible). Same deal for the
-    # neighboring-state block.
-    if not data.get("aaa") and previous_data.get("aaa"):
-        data["aaa"] = previous_data["aaa"]
-    if not data.get("neighbors") and previous_data.get("neighbors"):
-        data["neighbors"] = previous_data["neighbors"]
-
     if "metros" not in previous_data:
         return
 
@@ -1261,37 +1134,31 @@ def merge_with_previous(data: dict, previous_data: dict) -> None:
         recalculate_statewide(data)
 
 
-def publish_aaa_only(output_path: str, aaa: dict, previous_data: dict,
-                     neighbors: dict | None = None) -> bool:
-    """Refresh just the AAA-sourced blocks inside an existing gas_prices.json.
+def refresh_summary(output_path: str, previous_data: dict) -> bool:
+    """Rebuild the newsroom blurb inside an existing gas_prices.json.
 
-    Used when the GasBuddy scrape is blocked. The station-derived fields
-    (`statewide`, `metros`, `price_date`, `scraped_at`) are left exactly as they
-    were, so the widget's freshness label keeps telling the truth about them, while
-    the statewide trend — which AAA can still supply — updates normally. The
-    neighboring-state block rides along when it was fetched.
-
-    The summary blurb is rebuilt too: it quotes AAA's trend legs, so leaving it
-    behind would contradict the refreshed AAA panel. Its headline stays explicitly
-    dated to the (older) GasBuddy figure, which is what makes that honest.
+    Used when GasBuddy was skipped or could not be reached. The station-derived
+    fields (`statewide`, `metros`, `price_date`, `scraped_at`) are left exactly as
+    they were, so the widget's freshness label keeps telling the truth about
+    them; only the blurb is rebuilt, because its Midwest year-ago sentence
+    follows EIA's weekly survey. The `aaa` and `neighbors` blocks older files
+    carry are dropped: AAA was retired as a source on 2026-12-11.
 
     Returns True if the file was rewritten.
     """
-    if not aaa or not previous_data:
+    if not previous_data:
         return False
 
-    updated = dict(previous_data)
-    updated["aaa"] = aaa
-    if neighbors:
-        updated["neighbors"] = neighbors
+    updated = {k: v for k, v in previous_data.items() if k not in ("aaa", "neighbors")}
     out_dir = os.path.dirname(os.path.abspath(output_path))
     summary = build_summary(updated, load_history(out_dir), load_midwest(out_dir))
     if summary:
         updated["summary"] = summary
+    if updated == previous_data:
+        return False
 
     write_json(output_path, updated, indent=2)
-    log.info("Station data left as published — refreshed AAA statewide trend only (as of %s)",
-             aaa.get("as_of"))
+    log.info("Station data left as published — rebuilt the summary only")
     return True
 
 
@@ -1314,8 +1181,8 @@ def validate_output(data: dict) -> None:
         raise ValueError(f"statewide regular avg out of plausible range: {reg!r}")
 
 
-# Statewide regular-gas moves big enough to be a story (dollars). Day compares
-# AAA current vs yesterday; week compares AAA current vs a week ago.
+# Statewide regular-gas moves big enough to be a story (dollars), against
+# WPR's own reading yesterday and a week ago.
 NOTABLE_DAY_MOVE  = 0.05
 NOTABLE_WEEK_MOVE = 0.10
 
@@ -1358,8 +1225,8 @@ def detect_notable_move(data: dict, history: dict) -> dict | None:
     return best
 
 
-# How old each non-GasBuddy source may be before the run reports it. AAA and the
-# neighbor strip refresh every run; EIA publishes weekly (Mondays, holidays slip);
+# How old each non-GasBuddy source may be before the run reports it. EIA
+# publishes weekly (Mondays, holidays slip);
 # the heating survey is weekly but only from October to March.
 SOURCE_MAX_AGE_DAYS = {"eia_weekly": 14, "eia_context": 14,
                        "eia_heating": 14}
@@ -1371,12 +1238,12 @@ def in_heating_season(today: date) -> bool:
     return (today.month, today.day) >= (10, 15) or today.month <= 3
 
 
-def source_problems(data: dict, eia_weekly: dict | None, eia_context: dict | None,
+def source_problems(eia_weekly: dict | None, eia_context: dict | None,
                     eia_heating: dict | None, today: date) -> list[str]:
     """Sources that have quietly stopped updating, as one sentence each. Pure.
 
-    The failure alert used to key on GasBuddy alone, so an AAA layout change or a
-    renamed EIA code would carry the old block forward forever while every run
+    The failure alert used to key on GasBuddy alone, so a renamed EIA code
+    would carry the old block forward forever while every run
     reported healthy. Anything listed here makes the run alert.
     """
     problems: list[str] = []
@@ -1394,10 +1261,6 @@ def source_problems(data: dict, eia_weekly: dict | None, eia_context: dict | Non
         elif age > limit:
             problems.append(f"{label}: last updated {stamp} ({age} days ago; limit {limit})")
 
-    # AAA is deliberately not checked. It has sat behind a Cloudflare browser
-    # challenge since 2026-12-04; nothing a reader sees depends on it any more
-    # (the year-ago change and the regional comparison are EIA's), and an alert
-    # nobody can act on only hides the next real one.
     weekly = ((eia_weekly or {}).get("regular") or [{}])[-1].get("date")
     check("EIA Midwest weekly", weekly, "%Y-%m-%d", SOURCE_MAX_AGE_DAYS["eia_weekly"])
     national = (((eia_context or {}).get("national") or {}).get("regular") or {}).get("as_of")
@@ -1485,7 +1348,7 @@ def is_degraded(run_health: dict | None) -> bool:
 
 
 def write_status(out_dir: str, *, gasbuddy_success: bool, run_health: dict | None,
-                 eia_updated: bool, aaa_updated: bool, aaa_only: bool,
+                 eia_updated: bool,
                  notable_move: dict | None = None, gasbuddy_skipped: bool = False,
                  problems: list[str] | None = None) -> None:
     """Always-written per-run heartbeat consumed by the failure-alert workflow step.
@@ -1504,8 +1367,6 @@ def write_status(out_dir: str, *, gasbuddy_success: bool, run_health: dict | Non
         # run refused to overwrite. Any entry makes the alert fire.
         "source_problems":  problems or [],
         "eia_updated":      eia_updated,
-        "aaa_updated":      aaa_updated,
-        "aaa_only":         aaa_only,
         # A statewide move big enough to be a story (see detect_notable_move),
         # or None. Both runners read this to nudge the newsroom.
         "notable_move":     notable_move,
@@ -1562,14 +1423,7 @@ def main() -> None:
         except (json.JSONDecodeError, OSError):
             previous_data = {}
 
-    # AAA runs first, on its own connection, so a GasBuddy block can never freeze
-    # the statewide trend (see scrape_aaa / publish_aaa_only). Neighbors ride the
-    # same plain-requests path.
-    aaa = scrape_aaa()
-    neighbors = scrape_neighbors()
-
     gb_success = False
-    aaa_only = False
     history_written = True
     suspects: list[str] = []
     run_health: dict | None = None
@@ -1579,17 +1433,15 @@ def main() -> None:
     skip_gb = bool(os.environ.get("SKIP_GASBUDDY"))
     try:
         if skip_gb:
-            log.info("SKIP_GASBUDDY set — station data is already fresh; refreshing AAA/EIA only")
+            log.info("SKIP_GASBUDDY set — station data is already fresh; refreshing EIA only")
             data = None
         else:
             data = scrape_gasbuddy()
         if data is None:
-            aaa_only = publish_aaa_only(args.output, aaa, previous_data, neighbors)
+            refresh_summary(args.output, previous_data)
             fresh_count = -1  # not applicable; skips the publish branch below
         else:
             run_health = data.pop("run_health", None)  # transient — not persisted in gas_prices.json
-            data["aaa"] = aaa  # empty dict → merge_with_previous carries the last one forward
-            data["neighbors"] = neighbors
             suspects = quarantine_implausible(data, previous_data)
             if suspects and run_health is not None:
                 run_health["cities_fresh"] = len(data["metros"])
@@ -1617,14 +1469,13 @@ def main() -> None:
             history_written = update_history(data, out_dir)
         else:
             # Reached when GasBuddy answered but every city came back empty (e.g. all
-            # rate-limited). Same outcome as a hard failure: keep the station prices,
-            # still publish AAA.
+            # rate-limited). Same outcome as a hard failure: keep the station prices.
             log.warning("No fresh city data — preserving station prices unchanged")
-            aaa_only = publish_aaa_only(args.output, aaa, previous_data, neighbors)
+            refresh_summary(args.output, previous_data)
 
     except Exception:
-        log.exception("GasBuddy scrape failed — publishing AAA trend and EIA data")
-        aaa_only = publish_aaa_only(args.output, aaa, previous_data, neighbors)
+        log.exception("GasBuddy scrape failed — station prices stay as published; EIA data still refreshes")
+        refresh_summary(args.output, previous_data)
 
     eia_updated = fetch_eia_data(out_dir)
     fetch_eia_context(out_dir)
@@ -1635,7 +1486,6 @@ def main() -> None:
     # up here even though the run itself "succeeded".
     published = load_json_file(args.output) or {}
     problems = source_problems(
-        published,
         load_json_file(os.path.join(out_dir, "eia_weekly.json")),
         load_json_file(os.path.join(out_dir, "eia_context.json")),
         load_json_file(os.path.join(out_dir, "eia_heating.json")),
@@ -1648,17 +1498,15 @@ def main() -> None:
         log.warning("Source problem: %s", problem)
 
     write_status(out_dir, gasbuddy_success=gb_success, run_health=run_health,
-                 eia_updated=eia_updated, aaa_updated=bool(aaa), aaa_only=aaa_only,
+                 eia_updated=eia_updated,
                  notable_move=detect_notable_move(published, load_history(out_dir)),
                  gasbuddy_skipped=skip_gb,
                  problems=problems)
 
     if skip_gb:
-        log.info("GasBuddy skipped (data already fresh); AAA %s, EIA data updated.",
-                 "refreshed" if aaa_only else "unavailable")
+        log.info("GasBuddy skipped (data already fresh); EIA data updated.")
     elif not gb_success:
-        log.warning("GasBuddy scrape failed; AAA %s, EIA data updated.",
-                    "refreshed" if aaa_only else "unavailable too")
+        log.warning("GasBuddy scrape failed; EIA data updated.")
     elif is_degraded(run_health):
         log.warning("Degraded run: only %d/%d cities fresh — output is mostly stale.",
                     run_health.get("cities_fresh"), run_health.get("cities_total"))

@@ -109,33 +109,6 @@ def test_extract_cheapest_stations_keeps_all_fuel_prices():
 
 
 # ---------------------------------------------------------------------------
-# parse_aaa (statewide trend: today / yesterday / week / month / year)
-# ---------------------------------------------------------------------------
-
-# Mirrors AAA's tag-stripped Wisconsin table: each period label is followed by
-# four prices in column order Regular, Mid-Grade, Premium, Diesel.
-SAMPLE_AAA = """
-<table><tr><td>Current Avg.</td><td>$4.069</td><td>$4.631</td><td>$5.200</td><td>$5.411</td></tr>
-<tr><td>Yesterday Avg.</td><td>$4.097</td><td>$4.655</td><td>$5.231</td><td>$5.456</td></tr>
-<tr><td>Week Ago Avg.</td><td>$4.330</td><td>$4.886</td><td>$5.458</td><td>$5.669</td></tr>
-<tr><td>Month Ago Avg.</td><td>$4.371</td><td>$4.843</td><td>$5.438</td><td>$5.584</td></tr>
-<tr><td>Year Ago Avg.</td><td>$2.968</td><td>$3.478</td><td>$3.977</td><td>$3.225</td></tr></table>
-"""
-
-
-def test_parse_aaa_extracts_all_periods_and_fuels():
-    out = s.parse_aaa(SAMPLE_AAA)
-    assert out["current"] == {"regular": 4.069, "mid_grade": 4.631, "premium": 5.200, "diesel": 5.411}
-    assert out["week_ago"]["regular"] == 4.330
-    assert out["year_ago"]["regular"] == 2.968   # column order Regular first
-    assert out["year_ago"]["diesel"] == 3.225
-
-
-def test_parse_aaa_empty_without_table():
-    assert s.parse_aaa("<html>no table here</html>") == {}
-
-
-# ---------------------------------------------------------------------------
 # merge_with_previous + recalculate_statewide
 # ---------------------------------------------------------------------------
 
@@ -167,20 +140,6 @@ def test_merge_noop_without_previous():
     data = {"metros": {"Wausau": _city(4.0)}, "statewide": {}}
     s.merge_with_previous(data, {})
     assert list(data["metros"]) == ["Wausau"]
-
-
-def test_merge_carries_neighbors_forward_only_when_missing():
-    prev_nb = {"as_of": "06/01/26", "states": {"MN": {"name": "Minnesota",
-                                                      "current": {"regular": 3.5}}}}
-    data = {"metros": {"Wausau": _city(4.0)}, "statewide": {}, "neighbors": {}}
-    s.merge_with_previous(data, {"metros": {}, "neighbors": prev_nb})
-    assert data["neighbors"] == prev_nb
-
-    fresh_nb = {"as_of": "06/02/26", "states": {"MN": {"name": "Minnesota",
-                                                       "current": {"regular": 3.6}}}}
-    data = {"metros": {"Wausau": _city(4.0)}, "statewide": {}, "neighbors": fresh_nb}
-    s.merge_with_previous(data, {"metros": {}, "neighbors": prev_nb})
-    assert data["neighbors"] == fresh_nb
 
 
 # ---------------------------------------------------------------------------
@@ -606,8 +565,6 @@ def test_main_writes_status_and_strips_run_health(tmp_path, monkeypatch):
         }
 
     monkeypatch.setattr(s, "scrape_gasbuddy", fake_scrape)
-    monkeypatch.setattr(s, "scrape_aaa", lambda: {})
-    monkeypatch.setattr(s, "scrape_neighbors", lambda: {})
     monkeypatch.setattr(s, "fetch_eia_data", lambda out_dir: False)
     monkeypatch.setattr(s, "fetch_eia_context", lambda out_dir: None)
     monkeypatch.setattr(s, "fetch_eia_heating", lambda out_dir: False)
@@ -632,8 +589,6 @@ def test_main_reports_failure_when_scrape_raises(tmp_path, monkeypatch):
         raise RuntimeError("No CSRF token")
 
     monkeypatch.setattr(s, "scrape_gasbuddy", boom)
-    monkeypatch.setattr(s, "scrape_aaa", lambda: {})
-    monkeypatch.setattr(s, "scrape_neighbors", lambda: {})
     monkeypatch.setattr(s, "fetch_eia_data", lambda out_dir: True)
     monkeypatch.setattr(s, "fetch_eia_context", lambda out_dir: None)
     monkeypatch.setattr(s, "fetch_eia_heating", lambda out_dir: False)
@@ -650,172 +605,99 @@ def test_main_reports_failure_when_scrape_raises(tmp_path, monkeypatch):
 
 
 # ---------------------------------------------------------------------------
-# AAA independence — a GasBuddy block must not freeze the statewide trend
+# GasBuddy blocked or skipped: station data stays exactly as published
 # ---------------------------------------------------------------------------
 
-_AAA_FRESH = {
-    "as_of": "08/01/26",
-    "current":   {"regular": 3.97},
-    "week_ago":  {"regular": 3.89},
-    "year_ago":  {"regular": 2.96},
-}
-
-
-def test_main_refreshes_aaa_when_gasbuddy_fails(tmp_path, monkeypatch):
-    """GasBuddy blocked + AAA reachable → AAA trend updates, station data untouched."""
-    out = tmp_path / "gas_prices.json"
-    previous = {
+def _published():
+    return {
         "source": "GasBuddy", "price_date": "07/27/26",
         "scraped_at": "2026-07-27T18:24:37+00:00",
         "statewide": {"current_avg": {"regular": 3.823}},
         "metros": {"Wausau": _city(3.9), "Madison": _city(3.7)},
+        # Left behind by runs from before AAA was retired (2026-12-11).
         "aaa": {"as_of": "07/27/26", "current": {"regular": 3.884}},
+        "neighbors": {"as_of": "07/27/26", "states": {}},
     }
-    out.write_text(json.dumps(previous), encoding="utf-8")
 
-    def boom():
-        raise RuntimeError("No CSRF token")
 
-    monkeypatch.setattr(s, "scrape_gasbuddy", boom)
-    monkeypatch.setattr(s, "scrape_aaa", lambda: dict(_AAA_FRESH))
-    monkeypatch.setattr(s, "scrape_neighbors", lambda: {})
+def _run_main(monkeypatch, out, scrape):
+    monkeypatch.setattr(s, "scrape_gasbuddy", scrape)
     monkeypatch.setattr(s, "fetch_eia_data", lambda out_dir: True)
     monkeypatch.setattr(s, "fetch_eia_context", lambda out_dir: None)
     monkeypatch.setattr(s, "fetch_eia_heating", lambda out_dir: False)
     monkeypatch.setattr(s.sys, "argv", ["scrape_gas_prices.py", "-o", str(out)])
     s.main()
+    return (json.loads(out.read_text(encoding="utf-8")),
+            json.loads((out.parent / "scrape_status.json").read_text(encoding="utf-8")))
 
-    live = json.loads(out.read_text(encoding="utf-8"))
-    assert live["aaa"]["current"]["regular"] == 3.97   # AAA refreshed
-    assert live["aaa"]["as_of"] == "08/01/26"
+
+def _boom():
+    raise RuntimeError("No CSRF token")
+
+
+def test_main_keeps_station_data_and_rebuilds_the_blurb_when_gasbuddy_fails(tmp_path, monkeypatch):
+    out = tmp_path / "gas_prices.json"
+    out.write_text(json.dumps(_published()), encoding="utf-8")
+    (tmp_path / "eia_context.json").write_text(json.dumps({"midwest": {"regular": {
+        "price": 3.9, "as_of": "2026-07-27", "year_ago": 3.0, "year_ago_as_of": "2025-07-28"}}}), encoding="utf-8")
+    live, status = _run_main(monkeypatch, out, _boom)
+
     # GasBuddy-derived fields stay exactly as they were, so the widget's freshness
     # label keeps telling the truth about the station data.
     assert live["price_date"] == "07/27/26"
     assert live["scraped_at"] == "2026-07-27T18:24:37+00:00"
     assert live["statewide"]["current_avg"]["regular"] == 3.823
     assert set(live["metros"]) == {"Wausau", "Madison"}
-    # The blurb quotes AAA's year-ago leg, so it must be rebuilt against the fresh AAA.
-    assert "AAA" not in live["summary"]["blurb"]
-
-    status = json.loads((tmp_path / "scrape_status.json").read_text(encoding="utf-8"))
+    assert "Across the Midwest, regular is 90¢ higher than a year ago" in live["summary"]["blurb"]
+    assert "aaa" not in live and "neighbors" not in live       # retired blocks are dropped
     assert status["gasbuddy_success"] is False
-    assert status["aaa_updated"] is True
-    assert status["aaa_only"] is True
+    assert "aaa_updated" not in status and "aaa_only" not in status
 
 
-def test_publish_aaa_only_refreshes_neighbors_when_fetched(tmp_path):
+def test_main_leaves_file_untouched_when_nothing_would_change(tmp_path, monkeypatch):
     out = tmp_path / "gas_prices.json"
-    previous = {
-        "source": "GasBuddy", "price_date": "07/27/26",
-        "statewide": {"current_avg": {"regular": 3.823}},
-        "metros": {"Wausau": _city(3.9)},
-        "neighbors": {"as_of": "07/27/26", "states": {"MN": {"name": "Minnesota",
-                                                             "current": {"regular": 3.5}}}},
-    }
-    fresh_nb = {"as_of": "08/01/26", "states": {"MN": {"name": "Minnesota",
-                                                       "current": {"regular": 3.6}}}}
-    assert s.publish_aaa_only(str(out), dict(_AAA_FRESH), previous, fresh_nb) is True
-    live = json.loads(out.read_text(encoding="utf-8"))
-    assert live["neighbors"] == fresh_nb
-
-    # An empty neighbors fetch keeps the carried-forward block instead.
-    assert s.publish_aaa_only(str(out), dict(_AAA_FRESH), previous, {}) is True
-    live = json.loads(out.read_text(encoding="utf-8"))
-    assert live["neighbors"]["as_of"] == "07/27/26"
-
-
-def test_main_leaves_file_untouched_when_gasbuddy_and_aaa_both_fail(tmp_path, monkeypatch):
-    out = tmp_path / "gas_prices.json"
-    previous = {"source": "GasBuddy", "price_date": "07/27/26",
-                "statewide": {"current_avg": {"regular": 3.823}},
-                "metros": {"Wausau": _city(3.9)}}
+    previous = {k: v for k, v in _published().items() if k not in ("aaa", "neighbors")}
+    previous["summary"] = s.build_summary(previous)
     original = json.dumps(previous)
     out.write_text(original, encoding="utf-8")
-
-    def boom():
-        raise RuntimeError("No CSRF token")
-
-    monkeypatch.setattr(s, "scrape_gasbuddy", boom)
-    monkeypatch.setattr(s, "scrape_aaa", lambda: {})
-    monkeypatch.setattr(s, "scrape_neighbors", lambda: {})
-    monkeypatch.setattr(s, "fetch_eia_data", lambda out_dir: True)
-    monkeypatch.setattr(s, "fetch_eia_context", lambda out_dir: None)
-    monkeypatch.setattr(s, "fetch_eia_heating", lambda out_dir: False)
-    monkeypatch.setattr(s.sys, "argv", ["scrape_gas_prices.py", "-o", str(out)])
-    s.main()
-
+    _run_main(monkeypatch, out, _boom)
     assert out.read_text(encoding="utf-8") == original  # byte-for-byte untouched
-    status = json.loads((tmp_path / "scrape_status.json").read_text(encoding="utf-8"))
-    assert status["aaa_updated"] is False
-    assert status["aaa_only"] is False
 
 
-def test_main_refreshes_aaa_when_every_city_comes_back_empty(tmp_path, monkeypatch):
-    """GasBuddy answers but returns no cities — AAA must still be published."""
+def test_main_keeps_station_data_when_every_city_comes_back_empty(tmp_path, monkeypatch):
+    """GasBuddy answers but returns no cities: same outcome as a hard failure."""
     out = tmp_path / "gas_prices.json"
-    out.write_text(json.dumps({
-        "source": "GasBuddy", "price_date": "07/27/26",
-        "scraped_at": "2026-07-27T18:24:37+00:00",
-        "statewide": {"current_avg": {"regular": 3.823}},
-        "metros": {"Wausau": _city(3.9)},
-        "aaa": {"as_of": "07/27/26", "current": {"regular": 3.884}},
-    }), encoding="utf-8")
-
-    monkeypatch.setattr(s, "scrape_gasbuddy", lambda: {
+    out.write_text(json.dumps(_published()), encoding="utf-8")
+    live, status = _run_main(monkeypatch, out, lambda: {
         "source": "GasBuddy", "source_url": "x", "state": "Wisconsin",
         "price_date": "08/01/26", "scraped_at": "2026-08-01T13:00:00+00:00",
         "statewide": {"current_avg": {}}, "metros": {}, "priority_metros": [],
         "run_health": {"cities_total": 22, "cities_fresh": 0,
                        "failed_cities": ["Wausau"]},
     })
-    monkeypatch.setattr(s, "scrape_aaa", lambda: dict(_AAA_FRESH))
-    monkeypatch.setattr(s, "scrape_neighbors", lambda: {})
-    monkeypatch.setattr(s, "fetch_eia_data", lambda out_dir: False)
-    monkeypatch.setattr(s, "fetch_eia_context", lambda out_dir: None)
-    monkeypatch.setattr(s, "fetch_eia_heating", lambda out_dir: False)
-    monkeypatch.setattr(s.sys, "argv", ["scrape_gas_prices.py", "-o", str(out)])
-    s.main()
-
-    live = json.loads(out.read_text(encoding="utf-8"))
-    assert live["aaa"]["as_of"] == "08/01/26"          # AAA published
     assert live["price_date"] == "07/27/26"            # station data preserved
     assert live["statewide"]["current_avg"]["regular"] == 3.823
-    status = json.loads((tmp_path / "scrape_status.json").read_text(encoding="utf-8"))
     assert status["gasbuddy_success"] is False
-    assert status["aaa_only"] is True
 
 
-def test_publish_aaa_only_noop_without_previous_file(tmp_path):
+def test_refresh_summary_noop_without_previous_file(tmp_path):
     out = tmp_path / "gas_prices.json"
-    assert s.publish_aaa_only(str(out), dict(_AAA_FRESH), {}) is False
+    assert s.refresh_summary(str(out), {}) is False
     assert not out.exists()
 
 
-def test_fresh_aaa_overrides_carried_forward_aaa(tmp_path, monkeypatch):
-    """When GasBuddy succeeds, a fresh AAA must win over the previous run's."""
+def test_a_fresh_scrape_carries_no_aaa_block(tmp_path, monkeypatch):
     out = tmp_path / "gas_prices.json"
-    out.write_text(json.dumps({
-        "metros": {}, "aaa": {"as_of": "07/27/26", "current": {"regular": 3.884}},
-    }), encoding="utf-8")
-
-    monkeypatch.setattr(s, "scrape_gasbuddy", lambda: {
+    out.write_text(json.dumps(_published()), encoding="utf-8")
+    live, _ = _run_main(monkeypatch, out, lambda: {
         "source": "GasBuddy", "source_url": "x", "state": "Wisconsin",
         "price_date": "08/01/26", "scraped_at": "2026-08-01T13:00:00+00:00",
         "statewide": {"current_avg": {"regular": 3.9}},
-        "metros": {"Wausau": _city(3.9)}, "priority_metros": ["Wausau"],
+        "metros": {"Wausau": _city(3.9), "Madison": _city(3.7)}, "priority_metros": ["Wausau"],
         "run_health": {"cities_total": 22, "cities_fresh": 22, "failed_cities": []},
     })
-    monkeypatch.setattr(s, "scrape_aaa", lambda: dict(_AAA_FRESH))
-    monkeypatch.setattr(s, "scrape_neighbors", lambda: {})
-    monkeypatch.setattr(s, "fetch_eia_data", lambda out_dir: False)
-    monkeypatch.setattr(s, "fetch_eia_context", lambda out_dir: None)
-    monkeypatch.setattr(s, "fetch_eia_heating", lambda out_dir: False)
-    monkeypatch.setattr(s.sys, "argv", ["scrape_gas_prices.py", "-o", str(out)])
-    s.main()
-
-    live = json.loads(out.read_text(encoding="utf-8"))
-    assert live["aaa"]["as_of"] == "08/01/26"
-    assert live["aaa"]["current"]["regular"] == 3.97
+    assert live["price_date"] == "08/01/26"
+    assert "aaa" not in live and "neighbors" not in live
 
 
 # ---------------------------------------------------------------------------
@@ -1057,10 +939,8 @@ def test_update_history_refuses_to_overwrite_an_unparseable_file(tmp_path):
 
 
 def _fresh_sources(today):
-    d = today.strftime("%m/%d/%y")
     iso = today.isoformat()
     return (
-        {"aaa": {"as_of": d}, "neighbors": {"as_of": d}},
         {"regular": [{"date": iso, "price": 3.9}]},
         {"national": {"regular": {"price": 3.5, "as_of": iso}},
          "midwest": {"regular": {"price": 3.2, "as_of": iso, "year_ago": 3.0, "year_ago_as_of": iso}}},
@@ -1075,14 +955,11 @@ def test_source_problems_quiet_when_everything_is_fresh():
 
 def test_source_problems_flags_each_stale_or_missing_source():
     today = date(2026, 11, 20)
-    data, weekly, ctx, heat = _fresh_sources(today)
-    data["aaa"]["as_of"] = "11/15/26"                  # AAA is blocked and no longer shown:
-    del data["neighbors"]                              # neither is a problem to report
+    weekly, ctx, heat = _fresh_sources(today)
     del ctx["midwest"]["regular"]["year_ago"]          # the year-ago row would vanish
     weekly["regular"][-1]["date"] = "2026-10-26"       # 25 days: over 14
     heat["propane"][-1]["date"] = "2026-10-05"         # 46 days, in season
-    out = s.source_problems(data, weekly, ctx, heat, today)
-    assert not any("AAA" in p for p in out)
+    out = s.source_problems(weekly, ctx, heat, today)
     assert "EIA Midwest year-ago comparison: no data" in out
     assert any(p.startswith("EIA Midwest weekly: last updated 2026-10-26 (25 days") for p in out)
     assert any(p.startswith("EIA heating fuels (in season): last updated 2026-10-05") for p in out)
@@ -1092,23 +969,22 @@ def test_source_problems_flags_each_stale_or_missing_source():
 def test_source_problems_ignores_heating_out_of_season():
     # Late September: March's last reading is 6 months old and that's expected.
     today = date(2026, 9, 26)
-    data, weekly, ctx, heat = _fresh_sources(today)
+    weekly, ctx, heat = _fresh_sources(today)
     heat["propane"][-1]["date"] = "2026-03-30"
-    assert s.source_problems(data, weekly, ctx, heat, today) == []
+    assert s.source_problems(weekly, ctx, heat, today) == []
     assert s.in_heating_season(date(2026, 10, 14)) is False   # grace for the first survey
     assert s.in_heating_season(date(2026, 10, 15)) is True
     assert s.in_heating_season(date(2027, 3, 31)) is True
     assert s.in_heating_season(date(2027, 4, 1)) is False
 
 
-def test_main_skip_gasbuddy_refreshes_aaa_without_scraping(tmp_path, monkeypatch):
+def test_main_skip_gasbuddy_leaves_station_data_without_scraping(tmp_path, monkeypatch):
     out = tmp_path / "gas_prices.json"
     previous = {
         "source": "GasBuddy", "price_date": "09/26/26",
         "scraped_at": "2026-09-26T08:20:00+00:00",
         "statewide": {"current_avg": {"regular": 4.29}},
         "metros": {"Wausau": _city(4.3)},
-        "aaa": {"as_of": "09/25/26", "current": {"regular": 4.40}},
     }
     out.write_text(json.dumps(previous), encoding="utf-8")
 
@@ -1117,8 +993,6 @@ def test_main_skip_gasbuddy_refreshes_aaa_without_scraping(tmp_path, monkeypatch
 
     monkeypatch.setenv("SKIP_GASBUDDY", "1")
     monkeypatch.setattr(s, "scrape_gasbuddy", must_not_run)
-    monkeypatch.setattr(s, "scrape_aaa", lambda: dict(_AAA_FRESH))
-    monkeypatch.setattr(s, "scrape_neighbors", lambda: {})
     monkeypatch.setattr(s, "fetch_eia_data", lambda out_dir: False)
     monkeypatch.setattr(s, "fetch_eia_context", lambda out_dir: None)
     monkeypatch.setattr(s, "fetch_eia_heating", lambda out_dir: False)
@@ -1126,12 +1000,10 @@ def test_main_skip_gasbuddy_refreshes_aaa_without_scraping(tmp_path, monkeypatch
     s.main()
 
     live = json.loads(out.read_text(encoding="utf-8"))
-    assert live["aaa"]["current"]["regular"] == 3.97          # AAA refreshed
     assert live["scraped_at"] == "2026-09-26T08:20:00+00:00"  # station data untouched
     status = json.loads((tmp_path / "scrape_status.json").read_text(encoding="utf-8"))
     assert status["gasbuddy_skipped"] is True
     assert status["gasbuddy_success"] is False
-    assert status["aaa_only"] is True
     assert isinstance(status["source_problems"], list)
 
 

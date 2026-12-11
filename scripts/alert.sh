@@ -25,17 +25,17 @@ fi
 RUN_URL=${RUN_URL:-"(no run link)"}
 
 if [ -f "$STATUS_FILE" ]; then
-  read OK DEG FRESH TOTAL AAA RL RLWAIT SKIPPED <<< "$("$PYTHON" -c "
+  read OK DEG FRESH TOTAL RL RLWAIT SKIPPED <<< "$("$PYTHON" -c "
 import json; d = json.load(open('$STATUS_FILE'))
 print(str(d.get('gasbuddy_success', False) or d.get('gasbuddy_skipped', False)).lower(),
       str(d.get('degraded', False)).lower(), d.get('cities_fresh', 0), d.get('cities_total', '?'),
-      str(d.get('aaa_updated', False)).lower(), str(d.get('rate_limited', False)).lower(),
+      str(d.get('rate_limited', False)).lower(),
       d.get('rate_limit_wait', 0), str(d.get('gasbuddy_skipped', False)).lower())")"
   PROBLEMS=$("$PYTHON" -c "
 import json; print(chr(10).join('- ' + p for p in json.load(open('$STATUS_FILE')).get('source_problems', [])))")
 else
   echo "No $STATUS_FILE — the scraper crashed before writing status."
-  OK=false; DEG=false; FRESH=0; TOTAL="?"; AAA=false; RL=false; RLWAIT=0; SKIPPED=false; PROBLEMS=""
+  OK=false; DEG=false; FRESH=0; TOTAL="?"; RL=false; RLWAIT=0; SKIPPED=false; PROBLEMS=""
 fi
 
 # Failures that are neither GasBuddy nor a stale source, but still mean someone
@@ -75,15 +75,11 @@ if [ "$OK" = "true" ] && [ "$DEG" != "true" ]; then
 
 $PROBLEMS"
   KIND=source
-  CAUSE="Which item is listed says where to look: AAA → the item says why: a line saying it refused the request (HTTP 403) means AAA is blocking the runner, anything else means their state page changed layout (parse_aaa); EIA → a renamed series code or missing EIA_API_KEY secret; a suspect city → GasBuddy's search matched somewhere else (check the address localities); data contract → run 'npm run test:widget' locally against the scraper's output; digest → the render step log; live site → the Pages deployment for this repo. The widget keeps showing the last good figures, dated, until this is fixed."
+  CAUSE="Which item is listed says where to look: EIA → a renamed series code or missing EIA_API_KEY secret; a suspect city → GasBuddy's search matched somewhere else (check the address localities); data contract → run 'npm run test:widget' locally against the scraper's output; digest → the render step log; live site → the Pages deployment for this repo. The widget keeps showing the last good figures, dated, until this is fixed."
 elif [ "$OK" != "true" ]; then
-  KIND="gasbuddy-down aaa=$AAA"
-  echo "GasBuddy scrape failed — alerting (aaa_updated=$AAA)."
-  if [ "$AAA" = "true" ]; then
-    SUMMARY="could not reach GasBuddy, so station and metro prices are carried forward from the last good run. AAA's statewide trend **did** refresh, so the widget's statewide numbers and blurb are current."
-  else
-    SUMMARY="could not reach GasBuddy **or** AAA. Every price on the widget is carried forward from the last good run."
-  fi
+  KIND="gasbuddy-down"
+  echo "GasBuddy scrape failed — alerting."
+  SUMMARY="could not reach GasBuddy, so every station and metro price on the widget is carried forward from the last good run. The widget's 'Updated' label shows their real age."
   CAUSE="Most common cause: Cloudflare is 403ing the GitHub Actions datacenter IP on the CSRF-token fetch (the scraper rotates TLS fingerprints and entry URLs, but cannot defeat a pure IP-reputation block). Check the 'Run scraper' log — repeated 'CSRF fetch failed ... 403' means the IP is blocked, not that the site changed. If instead the token is fetched but cities return no data, GasBuddy changed its GraphQL shape (see scrape_gas_prices.py)."
 elif [ "$RL" = "true" ]; then
   # Cut short by GasBuddy's rate limit. The scraper stops on the first 429 with
@@ -110,7 +106,7 @@ fi
 # problems are listed. An open issue is only commented on when this changes, so
 # a source that stays down for a week is one issue, not a comment every run
 # (#72 collected one per run, each saying nothing new).
-STATE="$KIND|$(printf '%s' "$PROBLEMS" | sed 's/ — this run:.*//; s/[0-9]//g' | tr '
+STATE="$KIND|$(printf '%s' "$PROBLEMS" | sed 's/[0-9]//g' | tr '
 ' ';')"
 MARK="<!-- state: $STATE -->"
 

@@ -54,16 +54,6 @@ test('gas_prices.json: every metro carries what the Metro tab and cards need', (
   for (const p of data.priority_metros) assert.ok(names.includes(p), `priority metro "${p}" exists`);
 });
 
-test('gas_prices.json: AAA and neighbor blocks the Statewide tab, blurb and nudge read', () => {
-  assert.match(data.aaa.as_of, /^\d{2}\/\d{2}\/\d{2}$/);
-  for (const period of ['current', 'yesterday', 'week_ago', 'month_ago', 'year_ago']) {
-    assert.ok(isPrice(data.aaa[period]?.regular), `aaa.${period}.regular`);
-  }
-  for (const code of ['MN', 'IA', 'IL', 'MI']) {
-    assert.ok(isPrice(data.neighbors.states[code]?.current?.regular), `neighbors.${code}`);
-    assert.ok(data.neighbors.states[code].name, `neighbors.${code}.name`);
-  }
-});
 
 test('widget logic produces sensible output from the real file', () => {
   for (const fuel of FUELS) {
