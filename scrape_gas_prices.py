@@ -193,6 +193,22 @@ def write_json(path: str, obj, *, indent: int | None = None) -> None:
             json.dump(obj, f, indent=indent, ensure_ascii=False)
         f.flush()
         os.fsync(f.fileno())
+    replace_file(tmp, path)
+
+
+# On Windows another process (antivirus, the search indexer) can hold a file that
+# was just written for a few milliseconds, and the rename fails with "Access is
+# denied". It clears by itself: wait and try again before giving up.
+REPLACE_RETRY_WAITS = (0.05, 0.2, 0.5, 1.0)
+
+
+def replace_file(tmp: str, path: str) -> None:
+    for wait in REPLACE_RETRY_WAITS:
+        try:
+            os.replace(tmp, path)
+            return
+        except PermissionError:
+            time.sleep(wait)
     os.replace(tmp, path)
 
 # ---------------------------------------------------------------------------

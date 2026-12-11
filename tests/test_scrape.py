@@ -999,6 +999,28 @@ def test_write_json_is_atomic_and_round_trips(tmp_path):
     assert target.read_text(encoding="utf-8").startswith("{\n  ")
 
 
+def test_write_json_retries_a_rename_windows_briefly_refuses(tmp_path, monkeypatch):
+    real, calls, waits = s.os.replace, [], []
+    def flaky(src, dst):
+        calls.append(src)
+        if len(calls) < 3:
+            raise PermissionError(5, "Access is denied")
+        real(src, dst)
+    monkeypatch.setattr(s.os, "replace", flaky)
+    monkeypatch.setattr(s.time, "sleep", waits.append)
+    target = tmp_path / "x.json"
+    s.write_json(str(target), {"a": 1})
+    assert json.loads(target.read_text(encoding="utf-8")) == {"a": 1}
+    assert len(calls) == 3 and waits == list(s.REPLACE_RETRY_WAITS[:2])
+    # A lock that never clears is still an error, not a silent loss.
+    def locked(src, dst):
+        raise PermissionError(5, "Access is denied")
+    monkeypatch.setattr(s.os, "replace", locked)
+    with pytest.raises(PermissionError):
+        s.write_json(str(target), {"a": 2})
+    assert json.loads(target.read_text(encoding="utf-8")) == {"a": 1}
+
+
 def test_update_history_refuses_to_overwrite_an_unparseable_file(tmp_path):
     hist = tmp_path / "gas_prices_history.json"
     hist.write_text('{"06/01/26": {"statewide": {"regular": 3.5}}', encoding="utf-8")  # truncated

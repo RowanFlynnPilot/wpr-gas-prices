@@ -580,6 +580,11 @@ Python scraper  ──▶  GitHub Actions cron  ──▶  static JSON in /docs
   to overwrite a history file it can't parse** — `load_history()` returns `{}` on a
   parse error, and writing that back would have replaced months of daily readings
   with `{}` in one commit. The refusal is reported as a source problem (below).
+- **The atomic rename retries on Windows.** `replace_file()` retries `os.replace`
+  after 0.05/0.2/0.5/1s on `PermissionError`: antivirus or the indexer briefly
+  holds a just-written file, and the rename failed about 1 run in 15 in the test
+  suite (found 2026-12-11) - the same path the local standby runner uses for
+  every data file. A lock that never clears still raises.
 - **All "as of" dates are Wisconsin dates.** `central_date()` / `central_date_key()`
   (`America/Chicago`, via `tzdata` — Windows has no zone database) stamp
   `price_date` and history keys. The 03:00 UTC cron lands at
