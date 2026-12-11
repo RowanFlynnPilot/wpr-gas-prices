@@ -193,6 +193,10 @@ off-season heating banner):
 <iframe src="https://rowanflynnpilot.github.io/wpr-gas-prices/?tab=trends" title="Wisconsin gas price trends from Wausau Pilot &amp; Review" style="display:block;width:100%;max-width:720px;height:clamp(820px, calc(1413px - 106vw), 1090px);margin:0 auto;border:0;"></iframe>
 ```
 
+**Charts for stories.** The 30-day chart, the Price Trends chart and each city
+card have a **Save chart** button. It downloads the chart as a PNG with its
+headline, source line and WPR's name, ready to place in a story or post.
+
 **One city, for a local story.** Add `?city=` and the city's name to get a card for
 just that city: its price, its 30-day line, where it stands against the state, and
 its cheapest stations (measured Dec. 10, 2026). Any of the 22 cities works; use a

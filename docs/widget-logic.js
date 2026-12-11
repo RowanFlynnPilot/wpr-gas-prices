@@ -549,6 +549,16 @@
     return { price, gap, rank, total: all.length, where };
   }
 
+  // File name for a downloaded chart image: what it shows and the day of its
+  // data, so a folder of them sorts and nobody has to open one to know what it
+  // is. "wpr-stevens-point-mid-grade-30-days-2026-12-11.png"
+  function chartFileName({ place, fuel, kind, dateKey }) {
+    const slug = v => String(v || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+    const t = historyKeyTime(dateKey);
+    const day = isNaN(t) ? '' : new Date(t).toISOString().slice(0, 10);
+    return ['wpr', slug(place) || 'wisconsin', slug(fuel), slug(kind), day].filter(Boolean).join('-') + '.png';
+  }
+
   // ── "Change since…" rows (Statewide tab, newsletter card) ──
   // Yesterday, a week and a month come from WPR's own daily series (the header's
   // figure, same sampling method); a period that series can't reach yet has no
@@ -671,7 +681,7 @@
     FUELS, esc, historyKeyTime, sortedHistoryKeys, previousReading, comparisonLabel, methodOf, methodSince,
     delta, freshness, extremeStations, sortMetroNames, mapsUrl,
     isoTime, seasonOf, seasonLabel, heatingSummary, seasonPoints, fillCost,
-    shortDate, centsText, valueAt, readingAtOrBefore, trendStory, statewideStory, matchCity, cityStanding, changeLadder, EIA_KEEP_DAYS, midwestYear, regionCompare, mapFrames, VEHICLES, fillUp, NOTE_MAX, validNote, notesInWindow, HEATING_TANKS, sameWeekLastSeason, heatingStory, gapShare, gapContext, sharpestWeek, lastMoveAsBig,
+    shortDate, centsText, valueAt, readingAtOrBefore, trendStory, statewideStory, matchCity, cityStanding, changeLadder, chartFileName, EIA_KEEP_DAYS, midwestYear, regionCompare, mapFrames, VEHICLES, fillUp, NOTE_MAX, validNote, notesInWindow, HEATING_TANKS, sameWeekLastSeason, heatingStory, gapShare, gapContext, sharpestWeek, lastMoveAsBig,
     CITY_COORDS, CENTRAL_WI, projectWI, PRICE_BINS, priceBin, rankMetros, centralShare,
   };
 })();

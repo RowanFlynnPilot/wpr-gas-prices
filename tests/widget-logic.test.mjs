@@ -479,3 +479,14 @@ test('regionCompare: Wisconsin beside the EIA Midwest and U.S. averages', () => 
   assert.equal(L.regionCompare({ wi: 3.08, context, fuel: 'premium', todayKey: '12/10/26' }), null);
   assert.equal(L.regionCompare({ wi: null, context, fuel: 'regular', todayKey: '12/10/26' }), null);
 });
+
+test('chartFileName: says what the downloaded chart shows and which day', () => {
+  assert.equal(L.chartFileName({ place: 'Wisconsin', fuel: 'regular', kind: '30 days', dateKey: '12/11/26' }),
+    'wpr-wisconsin-regular-30-days-2026-12-11.png');
+  assert.equal(L.chartFileName({ place: 'Stevens Point', fuel: 'mid_grade', kind: '6 months', dateKey: '1/5/27' }),
+    'wpr-stevens-point-mid-grade-6-months-2027-01-05.png');
+  // Nothing a file system would choke on, whatever the names contain.
+  assert.equal(L.chartFileName({ place: '../La Crosse?', fuel: 'diesel', kind: 'trend', dateKey: 'bad' }),
+    'wpr-la-crosse-diesel-trend.png');
+  assert.equal(L.chartFileName({ fuel: 'regular', kind: 'trend', dateKey: '12/11/26' }), 'wpr-wisconsin-regular-trend-2026-12-11.png');
+});

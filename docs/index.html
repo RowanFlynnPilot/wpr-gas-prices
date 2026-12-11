@@ -232,6 +232,12 @@
   .wpr-summary-wrap .wpr-summary { margin:4px 0 0; }
   /* Price Trends: Wisconsin leads, the Midwest is a dashed benchmark */
   .wpr-tr { padding:4px 16px 10px; }
+  /* Kicker row: the chart's "save as image" button sits at its right end, so it
+     costs no height. */
+  .wpr-tr-kickrow { display:flex; align-items:flex-start; justify-content:space-between; gap:10px; }
+  .wpr-dl { flex-shrink:0; font-family:'DM Sans',sans-serif; font-size:10.5px; font-weight:600; color:var(--accent-dark); background:#fff; border:1px solid var(--rule); border-radius:4px; padding:2px 8px; margin-top:-2px; cursor:pointer; white-space:nowrap; }
+  .wpr-dl:hover, .wpr-dl:focus-visible { border-color:var(--accent); }
+  .wpr-dl[disabled] { color:var(--ink-faint); cursor:default; }
   .wpr-tr-kicker { font-size:10.5px; font-weight:700; letter-spacing:0.8px; text-transform:uppercase; color:var(--accent-dark); }
   .wpr-tr-title { font-family:'Playfair Display',Georgia,serif; font-size:21px; line-height:1.2; font-weight:700; color:var(--ink); margin:4px 0; letter-spacing:-0.2px; text-wrap:balance; }
   .wpr-tr-dek { font-size:13px; line-height:1.5; color:var(--ink-mid); margin:0 0 12px; }
@@ -429,7 +435,7 @@
   </div>
 </noscript>
 <!-- Shared, unit-tested logic. Bump ?v= whenever its API changes (see the file's header). -->
-<script src="./widget-logic.js?v=16"></script>
+<script src="./widget-logic.js?v=17"></script>
 <script src="./wi-outline.js?v=1"></script>
 <script>
 (function() {
@@ -781,6 +787,7 @@
       widget.querySelector('#fillCity')?.focus({ preventScroll: true });
     });
     lastFrameW = frameW();
+    widget.querySelectorAll('.wpr-dl').forEach(b => b.addEventListener('click', () => saveChart(b)));
     const copyBtn = widget.querySelector('.wpr-summary-copy');
     if (copyBtn && data.summary && data.summary.blurb) {
       copyBtn.addEventListener('click', () => {
@@ -1001,6 +1008,96 @@
     svg.addEventListener('blur', hide);
   }
 
+  // ── "Save chart": a chart as a PNG a reporter can drop into a story ──
+  // The button's chart is drawn again as a standalone image: headline, what the
+  // line is, the chart, the source and WPR's name. The chart's styles live in
+  // this page's stylesheet, which an image can't see, so each element's computed
+  // style is written onto the copy; hover layers are left out. Text falls back
+  // to system fonts (an SVG drawn as an image can't load web fonts).
+  const chartExports = {};
+  function dlButton(kind, info) {
+    chartExports[kind] = info;
+    return `<button type="button" class="wpr-dl" data-dl="${kind}" aria-label="Save this chart as an image">↓ Save chart</button>`;
+  }
+  const DL_PROPS = ['fill', 'fill-opacity', 'stroke', 'stroke-width', 'stroke-opacity', 'stroke-dasharray', 'stroke-linecap',
+    'stroke-linejoin', 'opacity', 'font-family', 'font-size', 'font-weight', 'font-style', 'font-variant-numeric',
+    'letter-spacing', 'text-anchor', 'paint-order', 'visibility', 'display'];
+  function wrapLines(text, font, maxW) {
+    const ctx = (textW.c || (textW.c = document.createElement('canvas'))).getContext('2d');
+    ctx.font = font;
+    const lines = [];
+    let line = '';
+    for (const word of String(text).split(/\s+/)) {
+      const next = line ? line + ' ' + word : word;
+      if (line && ctx.measureText(next).width > maxW) { lines.push(line); line = word; } else line = next;
+    }
+    if (line) lines.push(line);
+    return lines;
+  }
+  function chartImageSvg(svgEl, info) {
+    const [, , W, H] = svgEl.getAttribute('viewBox').split(/\s+/).map(Number);
+    // A save in the first second would catch labels mid fade-in: jump every
+    // entrance animation to its end before reading styles.
+    if (svgEl.getAnimations) svgEl.getAnimations({ subtree: true }).forEach(a => { try { a.finish(); } catch (e) { /* endless animation: leave it */ } });
+    const copy = svgEl.cloneNode(true);
+    const from = [svgEl, ...svgEl.querySelectorAll('*')], to = [copy, ...copy.querySelectorAll('*')];
+    from.forEach((el, i) => {
+      const cs = getComputedStyle(el), draw = el.classList.contains('wpr-draw');
+      // A line's draw-in animation is a dash pattern; the finished line has none.
+      const css = DL_PROPS.filter(p => !(draw && p === 'stroke-dasharray')).map(p => `${p}:${cs.getPropertyValue(p)}`).join(';');
+      to[i].setAttribute('style', css + (draw ? ';stroke-dasharray:none' : ''));
+      to[i].removeAttribute('class');
+    });
+    // Hover layers and hit areas mean nothing in a still image (matched on the
+    // original, since the copy's classes are gone).
+    from.forEach((el, i) => { if (i && el.matches('.wpr-tr-hover, .wpr-st-hover, .wpr-tr-hit')) to[i].remove(); });
+    ['class', 'role', 'tabindex', 'aria-label'].forEach(a => copy.removeAttribute(a));
+    const pad = 24, outW = Math.max(W + 2 * pad, 480), inner = outW - 2 * pad;
+    const serif = "Georgia,'Times New Roman',serif", sans = 'Arial,Helvetica,sans-serif';
+    const titleLines = wrapLines(info.title, `700 22px ${serif}`, inner);
+    const subLines = wrapLines(info.sub, `13px ${sans}`, inner);
+    const footLines = [...wrapLines(info.source, `11px ${sans}`, inner), `Wausau Pilot & Review · ${new Date(historyKeyTime(data.price_date)).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric', timeZone: 'UTC' })}`];
+    let y = pad + 20, head = '';
+    for (const l of titleLines) { head += `<text x="${pad}" y="${y}" font-family="${serif}" font-size="22" font-weight="700" fill="#1a1a1a">${esc(l)}</text>`; y += 27; }
+    y -= 4;
+    for (const l of subLines) { head += `<text x="${pad}" y="${y}" font-family="${sans}" font-size="13" fill="#555">${esc(l)}</text>`; y += 17; }
+    const chartY = y + 2;
+    let fy = chartY + H + 24, foot = `<line x1="${pad}" x2="${outW - pad}" y1="${chartY + H + 8}" y2="${chartY + H + 8}" stroke="#d9dcdc"/>`;
+    footLines.forEach((l, i) => { foot += `<text x="${pad}" y="${fy}" font-family="${sans}" font-size="11" font-weight="${i === footLines.length - 1 ? 700 : 400}" fill="${i === footLines.length - 1 ? '#2d6259' : '#6a6a6a'}">${esc(l)}</text>`; fy += 15; });
+    const outH = fy - 15 + pad - 8;
+    copy.setAttribute('x', pad + (inner - W) / 2); copy.setAttribute('y', chartY);
+    copy.setAttribute('width', W); copy.setAttribute('height', H);
+    copy.setAttribute('overflow', 'visible');
+    return { w: outW, h: outH, svg: `<svg xmlns="http://www.w3.org/2000/svg" width="${outW}" height="${outH}" viewBox="0 0 ${outW} ${outH}"><rect width="100%" height="100%" fill="#fff"/>${head}${new XMLSerializer().serializeToString(copy)}${foot}</svg>` };
+  }
+  function saveChart(btn) {
+    const info = chartExports[btn.dataset.dl];
+    const svgEl = widget.querySelector(btn.dataset.dl === 'trends' ? '.wpr-tr-svg.wpr-tr-main' : '.wpr-st-spark');
+    if (!info || !svgEl) return;
+    const say = text => { btn.textContent = text; setTimeout(() => { btn.textContent = '↓ Save chart'; btn.disabled = false; }, 1800); };
+    btn.disabled = true;
+    try {
+      const img = chartImageSvg(svgEl, info), el = new Image();
+      // At least 1,200 pixels wide, so a chart saved from a phone still prints.
+      const scale = Math.max(2, 1200 / img.w);
+      el.onerror = () => say('Could not save');
+      el.onload = () => {
+        const c = document.createElement('canvas');
+        c.width = Math.round(img.w * scale); c.height = Math.round(img.h * scale);
+        c.getContext('2d').drawImage(el, 0, 0, c.width, c.height);
+        c.toBlob(blob => {
+          if (!blob) return say('Could not save');
+          const a = document.createElement('a');
+          a.href = URL.createObjectURL(blob); a.download = info.file;
+          document.body.appendChild(a); a.click(); a.remove();
+          setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+          say('Saved');
+        }, 'image/png');
+      };
+      el.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(img.svg);
+    } catch (e) { say('Could not save'); }
+  }
+
   // ── One-city card (?city=Wausau) ──
   // For a local story: the city's headline and 30-day line from its own
   // same-method history, where it stands against the state, and its cheapest
@@ -1034,7 +1131,11 @@
     return `
       <div class="wpr-gas-fuel-row">${fuelBtns}</div>
       <div class="wpr-tr wpr-st-story">
-        <div class="wpr-tr-kicker">${esc(name)} · ${fuelLabel(activeFuel)} · WPR daily tracking</div>
+        <div class="wpr-tr-kickrow"><div class="wpr-tr-kicker">${esc(name)} · ${fuelLabel(activeFuel)} · WPR daily tracking</div>${series.length >= 3 ? dlButton('spark', {
+          title: story && currentPriceOk(m) ? story.headline : `${name} ${fuelLabel(activeFuel).toLowerCase()} prices`,
+          sub: `${name}, Wis. · ${fuelLabel(activeFuel)} · average of the 20 stations nearest the city center · past 30 days`,
+          source: 'Source: Wausau Pilot & Review daily tracking of GasBuddy station prices',
+          file: L.chartFileName({ place: name, fuel: activeFuel, kind: '30 days', dateKey: data.price_date }) }) : ''}</div>
         <h3 class="wpr-tr-title">${esc(story && currentPriceOk(m) ? story.headline : `${name} ${fuelLabel(activeFuel).toLowerCase()} prices`)}</h3>
         <p class="wpr-tr-dek">${staleFrom ? `<span class="wpr-city-stale">Prices here are from ${esc(staleFrom)}, the latest we could collect.</span> ` : ''}${esc(dek)}</p>
         ${series.length ? buildStateSpark(series, colW, story, `average in ${name}`) : ''}
@@ -1099,7 +1200,11 @@
     const dekText = story && story.extreme ? story.dek.replace(/^\$[\d.]+ a gallon today, /, '').replace(/^./, c => c.toUpperCase()) : '';
     const storyBlock = story ? `
       <div class="wpr-tr wpr-st-story">
-        <div class="wpr-tr-kicker">${fuelLabel(activeFuel)} · statewide average · WPR daily tracking</div>
+        <div class="wpr-tr-kickrow"><div class="wpr-tr-kicker">${fuelLabel(activeFuel)} · statewide average · WPR daily tracking</div>${series.length >= 3 ? dlButton('spark', {
+          title: story.headline,
+          sub: `Wisconsin statewide average · ${fuelLabel(activeFuel)} · past 30 days`,
+          source: 'Source: Wausau Pilot & Review daily tracking of GasBuddy station prices',
+          file: L.chartFileName({ place: 'Wisconsin', fuel: activeFuel, kind: '30 days', dateKey: data.price_date }) }) : ''}</div>
         <h3 class="wpr-tr-title">${esc(story.headline)}</h3>
         <p class="wpr-tr-dek">${methodIsNew() ? esc(methodNote()) + ' ' : dekText ? esc(dekText) + ' ' : ''}${chips ? `<span class="wpr-st-chips">${chips}</span>` : ''}</p>
         ${buildStateSpark(series, colW, story)}
@@ -1498,7 +1603,11 @@
 
     return `${controls}
       <div class="wpr-tr">
-        <div class="wpr-tr-kicker">${fuelLabel(activeFuel)} · ${rangeLabel}</div>
+        <div class="wpr-tr-kickrow"><div class="wpr-tr-kicker">${fuelLabel(activeFuel)} · ${rangeLabel}</div>${dlButton('trends', {
+          title: fresh ? `Wisconsin ${fuelLabel(activeFuel).toLowerCase().replace('regular', 'regular gas')} averages ${money2(story.last.price)} a gallon` : story.headline,
+          sub: `${fuelLabel(activeFuel)} · ${rangeLabel}` + (story.leadIsWI ? ` · solid line: Wisconsin${story.gap != null ? ', dashed: Midwest' : ''}` : ' · Midwest average'),
+          source: story.leadIsWI ? `Sources: Wausau Pilot & Review daily tracking of GasBuddy station prices${story.gap != null ? '; U.S. EIA weekly Midwest survey' : ''}` : 'Source: U.S. EIA weekly Midwest survey',
+          file: L.chartFileName({ place: 'Wisconsin', fuel: activeFuel, kind: trendRange === 26 ? '6 months' : '12 months', dateKey: data.price_date }) })}</div>
         <h3 class="wpr-tr-title">${esc(fresh ? `Wisconsin ${fuelLabel(activeFuel).toLowerCase().replace('regular', 'regular gas')} averages ${money2(story.last.price)} a gallon` : story.headline)}</h3>
         <p class="wpr-tr-dek">${esc(fresh ? methodNote() : dek)}</p>
         ${fresh ? '' : `<div class="wpr-tr-tiles">${tileHtml}</div>`}

@@ -125,7 +125,7 @@ Python scraper  ──▶  GitHub Actions cron  ──▶  static JSON in /docs
 | `.github/workflows/tests.yml` | CI: runs pytest on push/PR | Rarely |
 | `docs/index.html` | The widget UI, full 720px layout (reads the JSON) | Yes — design/colors |
 | `docs/index-compact.html` | Compact 360px widget variant for narrow embeds (same JSON) | Yes — keep in sync with index.html |
-| `docs/widget-logic.js` | Pure logic shared by both widgets (deltas, history ordering, station extremes, sorting, escaping, trend story, map bins) | Yes — with its tests; bump `?v=` in **all four** pages (index, compact, digest, social; now 16) |
+| `docs/widget-logic.js` | Pure logic shared by both widgets (deltas, history ordering, station extremes, sorting, escaping, trend story, map bins) | Yes — with its tests; bump `?v=` in **all four** pages (index, compact, digest, social; now 17) |
 | `docs/wi-outline.js` | Wisconsin outline path + projection constants for the Metro tab map | **Never by hand** — `scripts/build-wi-outline.py` generates it |
 | `scripts/build-wi-outline.py` | One-off: Natural Earth 1:10m states (lakes clipped) → projected, simplified `docs/wi-outline.js` | Rarely |
 | `tests/widget-logic.test.mjs` | Node tests for that file — evaluates the exact script the browser loads | Yes — when changing widget logic |
@@ -402,6 +402,20 @@ Python scraper  ──▶  GitHub Actions cron  ──▶  static JSON in /docs
   measured 2026-12-10 for Wausau regular (8 stations): 984/906/877/856/856px at
   frame widths 288/343/468/600/720. Link previews of the page use `social.png`
   (`og:image`).
+- **"Save chart" exports a PNG.** The Statewide 30-day line, the one-city line and
+  the Price Trends chart each carry a `↓ Save chart` button at the right end of
+  the kicker row (`.wpr-tr-kickrow`, so it costs no height). `dlButton()` records
+  the title, subtitle, source line and file name (`L.chartFileName()`, e.g.
+  `wpr-wisconsin-regular-30-days-2026-12-11.png`) at render time; `saveChart()`
+  clones the SVG, writes each element's computed style inline (an image can't see
+  the page's stylesheet), drops the hover layers, wraps it with headline, source
+  and "Wausau Pilot & Review · date", and rasterises through a canvas at 2x or
+  1,200px wide, whichever is larger. Entrance animations are finished first
+  (`getAnimations().finish()`): a save in the first second used to lose the
+  end label mid-fade. Text falls back to system fonts (Georgia/Arial) because
+  an SVG drawn as an image cannot load web fonts. Heights after adding it
+  (2026-12-11): Statewide 932/1039 at 343/288; Trends 906/947; Wausau city card
+  945/985, all inside the published embed heights.
 - **Links open a specific view.** `applyViewFromUrl()` reads `?tab=`
   (statewide/metro/trends/heating), `fuel=`, `range=6|12` and `heat=` once at
   load; unknown values fall back silently. README gives embed codes for the
