@@ -344,7 +344,8 @@ def test_build_summary_full():
         "metros": {"Madison": _city(3.68), "Wausau": _city(4.41)},
     }
     hist = _synth_history("06/03/26", 40, 4.30, overrides={"05/28/26": 4.18})
-    out = s.build_summary(data, hist)
+    midwest = {"regular": {"price": 4.02, "as_of": "2026-06-01", "year_ago": 2.92, "year_ago_as_of": "2025-06-02"}}
+    out = s.build_summary(data, hist, midwest)
     assert out["as_of"] == "June 4, 2026"
     assert out["headline"] == "Wisconsin gas averages $3.92/gal"
     b = out["blurb"]
@@ -352,26 +353,70 @@ def test_build_summary_full():
     assert "according to GasBuddy" in b
     # Week and month come from WPR's own history of the headline figure.
     assert "That is 26¢ lower than a week ago and 38¢ lower than a month ago, by WPR's daily tracking." in b
-    assert "AAA puts the statewide average $1.10 higher than a year ago." in b   # dollars, not "110¢"
+    # dollars, not "110¢"; and named as the Midwest's, never as Wisconsin's
+    assert "Across the Midwest, regular is $1.10 higher than a year ago, according to the EIA's weekly survey." in b
+    assert "AAA" not in b
     assert "lowest metro average in Madison ($3.68)" in b
     assert "highest in Wausau ($4.41)" in b
 
 
-def test_build_summary_drops_a_stale_aaa_year_and_other_method_history():
+def test_build_summary_year_ago_is_the_midwest_survey_and_only_while_recent():
     data = {
         "price_date": "12/10/26", "method": 2,
         "statewide": {"current_avg": {"regular": 3.08}},
-        "aaa": {"as_of": "12/04/26", "current": {"regular": 3.16}, "year_ago": {"regular": 2.63}},
+        "aaa": {"as_of": "12/10/26", "current": {"regular": 3.16}, "year_ago": {"regular": 2.63}},
         "metros": {"Madison": _city(3.0)},
     }
     hist = {"12/03/26": {"statewide": {"regular": 3.16}, "method": 2},
             "11/10/26": {"statewide": {"regular": 3.75}}}            # old method: never compared
     b = s.build_summary(data, hist)["blurb"]
     assert "That is 8¢ lower than a week ago, by WPR's daily tracking." in b
-    assert "month ago" not in b and "AAA" not in b
-    # AAA back within its three-day limit: the year-ago leg returns.
-    data["aaa"]["as_of"] = "12/08/26"
-    assert "AAA puts the statewide average 53¢ higher than a year ago." in s.build_summary(data, hist)["blurb"]
+    assert "month ago" not in b and "year ago" not in b and "AAA" not in b   # AAA is never quoted
+    mw = {"regular": {"price": 3.166, "as_of": "2026-12-07", "year_ago": 2.95, "year_ago_as_of": "2025-12-08"}}
+    assert ("Across the Midwest, regular is 22¢ higher than a year ago, according to the EIA's weekly survey."
+            in s.build_summary(data, hist, mw)["blurb"])
+    # A survey that stopped updating is not quoted beside today's price.
+    mw["regular"]["as_of"] = "2026-11-16"
+    assert "year ago" not in s.build_summary(data, hist, mw)["blurb"]
+    # No reading near the same week last year: no year-ago claim.
+    assert "year ago" not in s.build_summary(data, hist, {"regular": {"price": 3.166, "as_of": "2026-12-07"}})["blurb"]
+
+
+def test_weekly_benchmark_pairs_the_latest_week_with_the_same_week_last_year():
+    weeks = [{"date": "2025-12-01", "price": 2.9}, {"date": "2025-12-08", "price": 2.95},
+             {"date": "2025-12-15", "price": 3.0}, {"date": "2026-11-30", "price": 3.2},
+             {"date": "2026-12-07", "price": 3.1664}]
+    assert s.weekly_benchmark(weeks) == {"price": 3.166, "as_of": "2026-12-07",
+                                         "year_ago": 2.95, "year_ago_as_of": "2025-12-08"}
+    # Nothing within ten days of 52 weeks back: the level alone.
+    assert s.weekly_benchmark(weeks[3:]) == {"price": 3.166, "as_of": "2026-12-07"}
+    assert s.weekly_benchmark([{"date": "2025-10-01", "price": 2.8}] + weeks[3:]) == {"price": 3.166, "as_of": "2026-12-07"}
+    assert s.weekly_benchmark([]) is None and s.weekly_benchmark(None) is None
+    assert s.weekly_benchmark([{"date": "bad", "price": 1}, {"price": 2}]) is None
+
+
+def test_eia_context_holds_midwest_and_national_for_every_fuel(tmp_path, monkeypatch):
+    monkeypatch.setenv("EIA_API_KEY", "x")
+    monkeypatch.setattr(s.time, "sleep", lambda n: None)
+    weekly = {f: [{"date": "2025-12-08", "price": 3.0}, {"date": "2026-12-07", "price": 3.2}] for f in s.EIA_PRODUCTS}
+    (tmp_path / "eia_weekly.json").write_text(json.dumps(weekly), encoding="utf-8")
+    (tmp_path / "eia_context.json").write_text(json.dumps({"wti": 80.0, "wti_as_of": "2026-11-27"}), encoding="utf-8")
+    def fake_get(url, params=None, timeout=None):
+        if "RWTC" in url:
+            raise s.requests.exceptions.ReadTimeout("read timed out")
+        rows = [{"period": "2026-11-30", "product": c, "value": "9"} for c in s.EIA_PRODUCTS.values()]
+        rows += [{"period": "2026-12-07", "product": c, "value": str(3.4 + i / 10)}
+                 for i, c in enumerate(s.EIA_PRODUCTS.values())]
+        return _EiaResp({"response": {"data": rows}})
+    monkeypatch.setattr(s.requests, "get", fake_get)
+    s.fetch_eia_context(str(tmp_path))
+    out = json.loads((tmp_path / "eia_context.json").read_text(encoding="utf-8"))
+    assert out["midwest"]["diesel"] == {"price": 3.2, "as_of": "2026-12-07", "year_ago": 3.0, "year_ago_as_of": "2025-12-08"}
+    assert out["national"]["regular"] == {"price": 3.4, "as_of": "2026-12-07"}
+    assert out["national"]["diesel"] == {"price": 3.7, "as_of": "2026-12-07"}
+    assert (out["wti"], out["wti_as_of"]) == (80.0, "2026-11-27")       # failed series: last run's value
+    assert s.load_midwest(str(tmp_path)) == out["midwest"]
+    assert s.load_midwest(str(tmp_path / "nowhere")) == {}
 
 
 def test_history_reading_takes_the_nearest_day_within_slack():
@@ -650,7 +695,7 @@ def test_main_refreshes_aaa_when_gasbuddy_fails(tmp_path, monkeypatch):
     assert live["statewide"]["current_avg"]["regular"] == 3.823
     assert set(live["metros"]) == {"Wausau", "Madison"}
     # The blurb quotes AAA's year-ago leg, so it must be rebuilt against the fresh AAA.
-    assert "AAA puts the statewide average $1.01 higher than a year ago." in live["summary"]["blurb"]
+    assert "AAA" not in live["summary"]["blurb"]
 
     status = json.loads((tmp_path / "scrape_status.json").read_text(encoding="utf-8"))
     assert status["gasbuddy_success"] is False
@@ -1017,7 +1062,8 @@ def _fresh_sources(today):
     return (
         {"aaa": {"as_of": d}, "neighbors": {"as_of": d}},
         {"regular": [{"date": iso, "price": 3.9}]},
-        {"national_as_of": iso},
+        {"national": {"regular": {"price": 3.5, "as_of": iso}},
+         "midwest": {"regular": {"price": 3.2, "as_of": iso, "year_ago": 3.0, "year_ago_as_of": iso}}},
         {"propane": [{"date": iso, "price": 2.0}]},
     )
 
@@ -1030,13 +1076,14 @@ def test_source_problems_quiet_when_everything_is_fresh():
 def test_source_problems_flags_each_stale_or_missing_source():
     today = date(2026, 11, 20)
     data, weekly, ctx, heat = _fresh_sources(today)
-    data["aaa"]["as_of"] = "11/15/26"                  # 5 days: over the 3-day limit
-    del data["neighbors"]                              # missing entirely
+    data["aaa"]["as_of"] = "11/15/26"                  # AAA is blocked and no longer shown:
+    del data["neighbors"]                              # neither is a problem to report
+    del ctx["midwest"]["regular"]["year_ago"]          # the year-ago row would vanish
     weekly["regular"][-1]["date"] = "2026-10-26"       # 25 days: over 14
     heat["propane"][-1]["date"] = "2026-10-05"         # 46 days, in season
     out = s.source_problems(data, weekly, ctx, heat, today)
-    assert any(p.startswith("AAA statewide trend: last updated 11/15/26 (5 days ago") for p in out)
-    assert "AAA neighboring states: no data" in out
+    assert not any("AAA" in p for p in out)
+    assert "EIA Midwest year-ago comparison: no data" in out
     assert any(p.startswith("EIA Midwest weekly: last updated 2026-10-26 (25 days") for p in out)
     assert any(p.startswith("EIA heating fuels (in season): last updated 2026-10-05") for p in out)
     assert not any(p.startswith("EIA national") for p in out)

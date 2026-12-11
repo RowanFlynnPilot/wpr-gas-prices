@@ -110,7 +110,7 @@
 <div class="digest-card" id="card">
   <div class="dg-unavail">Loading…</div>
 </div>
-<script src="./widget-logic.js?v=14"></script>
+<script src="./widget-logic.js?v=15"></script>
 <script>
 (function () {
   'use strict';
@@ -239,11 +239,11 @@
         var v = hist[k] && hist[k].statewide && hist[k].statewide.regular, t = L.historyKeyTime(k);
         if (typeof v === 'number' && (sinceM == null || t >= sinceM)) own.push({ t: t, price: v });
       });
-      var rows = L.changeLadder({ series: own, aaa: data.aaa, fuel: 'regular', todayKey: data.price_date })
+      var rows = L.changeLadder({ series: own, aaa: data.aaa, context: ctx, fuel: 'regular', todayKey: data.price_date })
         .filter(function (r) { return r.key !== 'yesterday'; });
       if (rows.length) {
         trendHtml = '<div class="dg-trend-cap">Statewide change since</div>' + rows.map(function (r) {
-          var src = r.source === 'aaa' ? ' <span class="src">AAA' + (r.asOf ? ', ' + r.asOf : '') + '</span>' : '';
+          var src = r.source === 'wpr' ? '' : ' <span class="src">' + (r.source === 'eia' ? 'Midwest' : 'AAA') + '</span>';
           return trendRow(r.label.replace(/^A /, '').replace(/^./, function (c) { return c.toUpperCase(); }) + src, r.c / 100, 0);
         }).join('');
       }
@@ -256,23 +256,14 @@
       + '</div><div class="dg-local-price">' + price(st.prices.regular) + '</div></div>'
     ) : '';
 
-    var natl = ctx && ctx.national_regular != null
-      ? ' · U.S. avg <strong>$' + ctx.national_regular.toFixed(2) + '</strong>' : '';
 
-    // Neighboring-state one-liner (AAA current averages, when present)
+    // Wisconsin beside EIA's weekly Midwest and U.S. averages (the neighboring
+    // states line this replaced was AAA's, unreachable since 2026-12-04).
     var nbHtml = '';
-    var nbStates = (data.neighbors || {}).states;
-    if (nbStates) {
-      var nbParts = [];
-      ['MN', 'IA', 'IL', 'MI'].forEach(function (c) {
-        var p = nbStates[c] && nbStates[c].current && nbStates[c].current.regular;
-        if (typeof p === 'number') nbParts.push(c + ' <strong>$' + p.toFixed(2) + '</strong>');
-      });
-      // AAA figures: dated once a few days old, dropped once too old to sit
-      // beside today's prices.
-      var nbAge = L ? L.aaaAge(data.neighbors, data.price_date) : null;
-      var nbWhen = nbAge != null && nbAge > L.AAA_FRESH_DAYS ? ' (AAA, ' + L.shortDate(L.historyKeyTime(data.neighbors.as_of)) + ')' : '';
-      if (nbParts.length && nbAge != null && nbAge <= L.AAA_KEEP_DAYS) nbHtml = '<div class="dg-borders">Across the border' + nbWhen + ' · ' + nbParts.join(' · ') + '</div>';
+    var cmp = L ? L.regionCompare({ wi: reg, context: ctx, fuel: 'regular', todayKey: data.price_date }) : null;
+    if (cmp) {
+      nbHtml = '<div class="dg-borders">Wisconsin is ' + cmp.text + ' · ' + cmp.points.filter(function (p) { return !p.me; })
+        .map(function (p) { return p.code + ' <strong>$' + p.price.toFixed(2) + '</strong>'; }).join(' · ') + ' (EIA, week of ' + cmp.weekOf + ')</div>';
     }
 
     // Home-heating one-liner (EIA weekly propane / heating oil). Uses the widgets'
@@ -397,8 +388,8 @@
 
       + localHtml
 
-      + '<div class="dg-foot">Live prices via <strong>GasBuddy</strong> · year-ago change via '
-      + '<strong>AAA</strong>' + natl + '<br>Wausau Pilot &amp; Review · wausaupilotandreview.com</div>';
+      + '<div class="dg-foot">Live prices via <strong>GasBuddy</strong> · Midwest and U.S. averages via '
+      + '<strong>EIA</strong><br>Wausau Pilot &amp; Review · wausaupilotandreview.com</div>';
 
     done();
   }

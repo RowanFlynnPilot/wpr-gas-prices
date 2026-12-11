@@ -468,8 +468,9 @@
   const dollars = v => Math.round(v * 100) / 100;
   // What filling up costs in one city today, and against a week ago (the city's
   // own history, same source), the cheapest listed station, and a year ago
-  // (AAA's statewide change, since our per-city history is shorter than a year).
-  function fillUp({ metros, history, aaa, city, fuel, gallons }) {
+  // (`yearChange`: dollars a gallon, from midwestYear() — our per-city history
+  // is shorter than a year).
+  function fillUp({ metros, history, yearChange, city, fuel, gallons }) {
     const m = metros?.[city];
     const price = m?.current_avg?.[fuel];
     if (typeof price !== 'number' || !(gallons > 0)) return null;
@@ -491,8 +492,7 @@
       .sort((a, b) => a.prices[fuel] - b.prices[fuel])[0];
     const cheapest = st ? { name: st.name, address: st.address || '', price: st.prices[fuel], save: dollars(cost - st.prices[fuel] * gallons) } : null;
 
-    const now = aaa?.current?.[fuel], then = aaa?.year_ago?.[fuel];
-    const year = typeof now === 'number' && typeof then === 'number' ? dollars((now - then) * gallons) : null;
+    const year = typeof yearChange === 'number' ? dollars(yearChange * gallons) : null;
     return { city, price, gallons, cost, week, cheapest, year };
   }
 
@@ -552,11 +552,51 @@
   // ── "Change since…" rows (Statewide tab, newsletter card) ──
   // Yesterday, a week and a month come from WPR's own daily series (the header's
   // figure, same sampling method), so they survive AAA being unreachable. AAA
-  // fills a period WPR can't yet cover, and supplies the year, but only while it
-  // is current: AAA refused both runners from 2026-12-04 and the tab went on
-  // showing "no change since yesterday" from a week-old table. A stale AAA year
-  // is still shown for a fortnight, dated; older than that it is dropped.
-  const AAA_FRESH_DAYS = 3, AAA_KEEP_DAYS = 14;
+  // fills a period WPR can't yet cover, but only while it is current: AAA refused
+  // both runners from 2026-12-04 and the tab went on showing "no change since
+  // yesterday" from a week-old table. The year is EIA's weekly Midwest average
+  // against the same week last year (midwestYear): WPR's in-town record is
+  // younger than a year, and it is the region's figure, so every caller labels it.
+  const AAA_FRESH_DAYS = 3, EIA_KEEP_DAYS = 14;
+  // Days from an EIA survey date (ISO) to a history key; null if either is bad.
+  function eiaAge(iso, todayKey) {
+    const a = isoTime(iso), b = historyKeyTime(todayKey);
+    return isNaN(a) || isNaN(b) ? null : Math.round((b - a) / MS_DAY);
+  }
+  const eiaRecent = (b, todayKey) => {
+    const age = b && typeof b.price === 'number' ? eiaAge(b.as_of, todayKey) : null;
+    return age != null && age <= EIA_KEEP_DAYS;
+  };
+  // The Midwest's year-over-year change for one fuel, from eia_context.json:
+  // { now, then, diff (dollars), c (cents) }. null when the survey is more than
+  // two weeks older than today's prices or has no same-week reading last year.
+  function midwestYear(context, fuel, todayKey) {
+    const b = context?.midwest?.[fuel];
+    if (!eiaRecent(b, todayKey) || typeof b.year_ago !== 'number') return null;
+    return { now: b.price, then: b.year_ago, diff: b.price - b.year_ago, c: Math.round((b.price - b.year_ago) * 100) };
+  }
+  // Wisconsin's average beside EIA's weekly Midwest and U.S. averages (this
+  // replaced the neighboring-states line, which was AAA's). Wisconsin is WPR's
+  // station average, the other two are a weekly survey: callers say so.
+  // { points: [{code, name, price, me?}], weekOf, text } or null without at
+  // least one recent benchmark.
+  function regionCompare({ wi, context, fuel, todayKey }) {
+    if (typeof wi !== 'number') return null;
+    const points = [{ code: 'WI', name: 'Wisconsin', price: wi, me: true }];
+    const parts = [];
+    let asOf = null;
+    for (const [key, code, name, the] of [['midwest', 'Midwest', 'Midwest average', 'the Midwest'], ['national', 'U.S.', 'U.S. average', 'the U.S.']]) {
+      const b = context?.[key]?.[fuel];
+      if (!eiaRecent(b, todayKey)) continue;
+      points.push({ code, name, price: b.price });
+      asOf = asOf || b.as_of;
+      // From the cents a reader sees ($3.08 and $3.46 are 38¢ apart, not 39¢).
+      const c = Math.round(wi * 100) - Math.round(b.price * 100);
+      parts.push(c === 0 ? `level with ${the}` : `${centsText(c / 100)} ${c > 0 ? 'above' : 'below'} ${the}`);
+    }
+    if (points.length < 2) return null;
+    return { points, weekOf: shortDate(isoTime(asOf)), text: parts.join(', ') };
+  }
   function daysBetweenKeys(fromKey, toKey) {
     const a = historyKeyTime(fromKey), b = historyKeyTime(toKey);
     return isNaN(a) || isNaN(b) ? null : Math.round((b - a) / MS_DAY);
@@ -564,7 +604,7 @@
   function aaaAge(aaa, todayKey) {
     return aaa && aaa.as_of ? daysBetweenKeys(aaa.as_of, todayKey) : null;
   }
-  function changeLadder({ series, aaa, fuel, todayKey }) {
+  function changeLadder({ series, aaa, context, fuel, todayKey }) {
     const last = Array.isArray(series) && series.length ? series[series.length - 1] : null;
     const age = aaaAge(aaa, todayKey);
     const aaaNow = aaa?.current?.[fuel];
@@ -582,11 +622,8 @@
       if (p) rows.push({ key, label, c: cents(last.price, p.price), then: p.price, source: 'wpr' });
       else if (aaaFresh && typeof then === 'number') rows.push({ key, label, c: cents(aaaNow, then), then, source: 'aaa' });
     }
-    const year = aaa?.year_ago?.[fuel];
-    if (typeof aaaNow === 'number' && typeof year === 'number' && age != null && age <= AAA_KEEP_DAYS) {
-      rows.push({ key: 'year_ago', label: 'A year ago', c: cents(aaaNow, year), then: year, source: 'aaa',
-        ...(aaaFresh ? {} : { asOf: shortDate(historyKeyTime(aaa.as_of)) }) });
-    }
+    const year = midwestYear(context, fuel, todayKey);
+    if (year) rows.push({ key: 'year_ago', label: 'A year ago', c: year.c, then: year.then, source: 'eia' });
     return rows;
   }
 
@@ -646,7 +683,7 @@
     FUELS, esc, historyKeyTime, sortedHistoryKeys, previousReading, comparisonLabel, methodOf, methodSince,
     delta, freshness, extremeStations, sortMetroNames, mapsUrl,
     isoTime, seasonOf, seasonLabel, heatingSummary, seasonPoints, fillCost,
-    shortDate, centsText, valueAt, readingAtOrBefore, trendStory, statewideStory, matchCity, cityStanding, changeLadder, aaaAge, AAA_FRESH_DAYS, AAA_KEEP_DAYS, mapFrames, VEHICLES, fillUp, NOTE_MAX, validNote, notesInWindow, HEATING_TANKS, sameWeekLastSeason, heatingStory, gapShare, gapContext, sharpestWeek, lastMoveAsBig,
+    shortDate, centsText, valueAt, readingAtOrBefore, trendStory, statewideStory, matchCity, cityStanding, changeLadder, aaaAge, AAA_FRESH_DAYS, EIA_KEEP_DAYS, midwestYear, regionCompare, mapFrames, VEHICLES, fillUp, NOTE_MAX, validNote, notesInWindow, HEATING_TANKS, sameWeekLastSeason, heatingStory, gapShare, gapContext, sharpestWeek, lastMoveAsBig,
     CITY_COORDS, CENTRAL_WI, projectWI, PRICE_BINS, priceBin, rankMetros, centralShare,
   };
 })();

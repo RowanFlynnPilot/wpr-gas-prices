@@ -129,7 +129,7 @@ Python scraper  ──▶  GitHub Actions cron  ──▶  static JSON in /docs
 | `.github/workflows/tests.yml` | CI: runs pytest on push/PR | Rarely |
 | `docs/index.html` | The widget UI, full 720px layout (reads the JSON) | Yes — design/colors |
 | `docs/index-compact.html` | Compact 360px widget variant for narrow embeds (same JSON) | Yes — keep in sync with index.html |
-| `docs/widget-logic.js` | Pure logic shared by both widgets (deltas, history ordering, station extremes, sorting, escaping, trend story, map bins) | Yes — with its tests; bump `?v=` in **all four** pages (index, compact, digest, social; now 14) |
+| `docs/widget-logic.js` | Pure logic shared by both widgets (deltas, history ordering, station extremes, sorting, escaping, trend story, map bins) | Yes — with its tests; bump `?v=` in **all four** pages (index, compact, digest, social; now 15) |
 | `docs/wi-outline.js` | Wisconsin outline path + projection constants for the Metro tab map | **Never by hand** — `scripts/build-wi-outline.py` generates it |
 | `scripts/build-wi-outline.py` | One-off: Natural Earth 1:10m states (lakes clipped) → projected, simplified `docs/wi-outline.js` | Rarely |
 | `tests/widget-logic.test.mjs` | Node tests for that file — evaluates the exact script the browser loads | Yes — when changing widget logic |
@@ -148,7 +148,7 @@ Python scraper  ──▶  GitHub Actions cron  ──▶  static JSON in /docs
 | `docs/gas_prices.json` | Main output | **Never by hand** — scraper owns it |
 | `docs/gas_prices_history.json` | Daily history, capped at 400 days | **Never by hand** |
 | `docs/eia_weekly.json` | EIA weekly Midwest series (trends chart) | **Never by hand** |
-| `docs/eia_context.json` | EIA national reg-gas avg + WTI crude (context strip) | **Never by hand** |
+| `docs/eia_context.json` | EIA Midwest (with year-ago) and U.S. averages for all four fuels + WTI crude | **Never by hand** |
 | `docs/eia_heating.json` | EIA Wisconsin propane / heating oil (weekly, Oct–Mar) + natural gas (monthly) for the Home Heating tab | **Never by hand** |
 | `docs/scrape_status.json` | Per-run heartbeat (gitignored) — read in-job for failure alerting | **Never** — scraper owns it |
 
@@ -233,18 +233,33 @@ Python scraper  ──▶  GitHub Actions cron  ──▶  static JSON in /docs
   here" marker. For 14 days after a change (`methodIsNew()`) the Statewide and
   Trends tabs state the level and explain the change instead of trend claims.
   Bump `PRICE_METHOD` if sampling ever changes again.
-- **AAA is a supplement, not a dependency (from 2026-12-10).** AAA refused both
-  runners with HTTP 403 from 2026-12-04, and for six days the Statewide bars, the
-  neighbors line, the blurb and the digest went on quoting its frozen table as
-  current ("no change since yesterday"). Now: day/week/month changes come from
-  WPR's own same-method history — `L.changeLadder()` in the widgets and digest,
-  `history_reading()` behind `build_summary()` and `detect_notable_move()` in the
-  scraper. AAA supplies the year-ago row, fills a period WPR can't cover yet only
-  while it is current (`as_of` within 3 days, `aaa_is_current()` /
-  `L.AAA_FRESH_DAYS`), is shown dated ("AAA · as of Dec 4") up to 14 days
-  (`L.AAA_KEEP_DAYS`) and dropped after. The bullets below that describe the trend
-  as "AAA-internal" predate this. The alert names why the AAA fetch failed
-  (`FETCH_ERRORS`: "refused the request (HTTP 403)" vs. a layout change).
+- **Nothing a reader sees depends on AAA (from 2026-12-11).** AAA put its site
+  behind a Cloudflare browser challenge on 2026-12-04 (`cf-mitigated: challenge`;
+  every `curl_cffi` profile gets the same 403 as plain `requests` — do not try to
+  beat it), and for six days the Statewide bars, the neighbors line, the blurb and
+  the digest went on quoting its frozen table as current. Now:
+  - Day/week/month changes come from WPR's own same-method history —
+    `L.changeLadder()` in the widgets and digest, `history_reading()` behind
+    `build_summary()` and `detect_notable_move()` in the scraper.
+  - The **year-ago** change is EIA's weekly Midwest average against the same week
+    last year: `weekly_benchmark()` → `eia_context.json["midwest"][fuel]`
+    (`price`, `as_of`, `year_ago`, `year_ago_as_of`; within ±10 days of 52 weeks
+    back), read by `L.midwestYear()`. It is the region's figure, so every use is
+    labelled "Midwest" (ladder row, calculator tile, blurb, digest). WPR's own
+    year-ago needs a year of in-town readings (late November 2027).
+  - The neighboring-states strip is now **"Wisconsin and the region"**:
+    `L.regionCompare()` sets WPR's statewide average beside
+    `eia_context.json["midwest"]` and `["national"]` (all four fuels, one EIA
+    request), EIA dots hollow and footnoted as a weekly survey. Gaps are computed
+    from the displayed cents.
+  - EIA figures more than 14 days older than `price_date` (`L.EIA_KEEP_DAYS`) are
+    not shown; `source_problems()` alerts on that, and on a missing year-ago.
+  - AAA and the neighbor pages are still fetched best-effort and stored
+    (`data["aaa"]`, `data["neighbors"]`), and a *current* AAA block still fills a
+    day/week/month row WPR can't cover (`L.AAA_FRESH_DAYS`), but AAA staleness is
+    **not** a source problem any more: an alert nobody can act on hides the next
+    real one. Sections of this file that call the trend "AAA-internal", or
+    describe the "Across the border" strip, predate this.
 - **Alerts say a thing once.** alert.sh stamps each issue/comment with a hidden
   `<!-- state: kind|problems-without-digits -->` marker and comments on an open
   issue only when that state changes (#72 got a "still unhealthy" comment per run).

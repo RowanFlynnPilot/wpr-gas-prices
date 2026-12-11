@@ -16,7 +16,7 @@ import re
 import statistics
 import sys
 import time
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
 import requests
@@ -471,11 +471,6 @@ def parse_aaa(html: str) -> dict:
     return result if result.get("current", {}).get("regular") else {}
 
 
-# Why this run's AAA fetch failed, for the alert. "Stale for 4 days" alone sent
-# people looking for a layout change when the log said HTTP 403 (2026-12-04).
-FETCH_ERRORS: dict[str, str] = {}
-
-
 def describe_fetch_error(e: Exception) -> str:
     """A short reason for a failed fetch: 'refused the request (HTTP 403)' etc."""
     code = getattr(getattr(e, "response", None), "status_code", None)
@@ -500,8 +495,7 @@ def scrape_aaa() -> dict:
         resp.raise_for_status()
         html = resp.text
     except Exception as e:
-        log.warning("  AAA fetch failed: %s", e)
-        FETCH_ERRORS["aaa"] = describe_fetch_error(e)
+        log.warning("  AAA fetch failed: %s (%s)", e, describe_fetch_error(e))
         return {}
     aaa = parse_aaa(html)
     if aaa:
@@ -510,8 +504,7 @@ def scrape_aaa() -> dict:
                  aaa.get("current", {}).get("regular"),
                  aaa.get("year_ago", {}).get("regular"))
     else:
-        log.warning("  AAA: could not parse statewide table")
-        FETCH_ERRORS["aaa"] = "the page loaded but its price table could not be read (layout change?)"
+        log.warning("  AAA: the page loaded but its price table could not be read (layout change?)")
     return aaa
 
 
@@ -732,7 +725,7 @@ def fetch_eia_data(out_dir: str) -> bool:
         return False
 
     log.info("Fetching EIA weekly data (Midwest/PADD 2)...")
-    products = {"regular": "EPMR", "mid_grade": "EPMM", "premium": "EPMP", "diesel": "EPD2D"}
+    products = EIA_PRODUCTS
     base = "https://api.eia.gov/v2/petroleum/pri/gnd/data/"
     result = {}
 
@@ -855,11 +848,52 @@ def latest_eia_value(rows: list) -> tuple | None:
     return best
 
 
-def fetch_eia_context(out_dir: str) -> None:
-    """Fetch national regular-gas average + WTI crude for context (best-effort).
+EIA_PRODUCTS = {"regular": "EPMR", "mid_grade": "EPMM", "premium": "EPMP", "diesel": "EPD2D"}
+YEAR_AGO_TOLERANCE_DAYS = 10
 
-    Writes docs/eia_context.json. Each series is independent — if one fails (e.g.
-    EIA changes a code), the other still lands.
+
+def weekly_benchmark(entries: list | None) -> dict | None:
+    """Latest reading of a weekly series plus the same week a year earlier. Pure.
+
+    Returns {"price", "as_of"} and, when a reading exists within
+    YEAR_AGO_TOLERANCE_DAYS of 52 weeks back, {"year_ago", "year_ago_as_of"}.
+    This is the year-over-year comparison the widgets quote: WPR's own in-town
+    record began 2026-11-21, and AAA, which used to supply it, is unreachable.
+    """
+    pts = []
+    for e in entries or []:
+        try:
+            pts.append((date.fromisoformat(e["date"]), float(e["price"])))
+        except (KeyError, TypeError, ValueError):
+            continue
+    if not pts:
+        return None
+    pts.sort()
+    last_day, last_price = pts[-1]
+    out = {"price": round(last_price, 3), "as_of": last_day.isoformat()}
+    target = last_day - timedelta(days=364)
+    day, price = min(pts, key=lambda p: abs((p[0] - target).days))
+    if abs((day - target).days) <= YEAR_AGO_TOLERANCE_DAYS:
+        out["year_ago"] = round(price, 3)
+        out["year_ago_as_of"] = day.isoformat()
+    return out
+
+
+def load_midwest(out_dir: str) -> dict:
+    """The Midwest block of the published eia_context.json ({} if there is none)."""
+    return (load_json_file(os.path.join(out_dir, "eia_context.json")) or {}).get("midwest") or {}
+
+
+def fetch_eia_context(out_dir: str) -> None:
+    """Write docs/eia_context.json: the benchmarks Wisconsin is set beside.
+
+      midwest   per fuel, the latest weekly Midwest average and the same week a
+                year earlier (from eia_weekly.json, which fetch_eia_data() has
+                just written — no extra request)
+      national  per fuel, the latest weekly U.S. average
+      wti       WTI crude spot
+
+    Each part is independent: one that fails keeps its previous values.
     """
     api_key = os.environ.get("EIA_API_KEY", "")
     if not api_key:
@@ -867,19 +901,27 @@ def fetch_eia_context(out_dir: str) -> None:
 
     context: dict = {}
 
-    # National regular gasoline average (mirrors the Midwest call, duoarea=NUS)
+    weekly = load_json_file(os.path.join(out_dir, "eia_weekly.json")) or {}
+    midwest = {fuel: b for fuel in EIA_PRODUCTS if (b := weekly_benchmark(weekly.get(fuel)))}
+    if midwest:
+        context["midwest"] = midwest
+
+    # U.S. averages, all four fuels in one request (mirrors the Midwest call, duoarea=NUS)
     try:
         url = ("https://api.eia.gov/v2/petroleum/pri/gnd/data/"
-               f"?api_key={api_key}&frequency=weekly&data[0]=value"
-               "&facets[duoarea][]=NUS&facets[product][]=EPMR"
-               "&sort[0][column]=period&sort[0][direction]=desc&length=1")
+               f"?api_key={api_key}&frequency=weekly&data[0]=value&facets[duoarea][]=NUS"
+               + "".join(f"&facets[product][]={code}" for code in EIA_PRODUCTS.values())
+               + "&sort[0][column]=period&sort[0][direction]=desc&length=24")
         rows = eia_get(url).get("response", {}).get("data", [])
-        latest = latest_eia_value(rows)
-        if latest:
-            context["national_regular"] = round(latest[1], 3)
-            context["national_as_of"] = latest[0]
+        national = {}
+        for fuel, code in EIA_PRODUCTS.items():
+            latest = latest_eia_value([r for r in rows if r.get("product") == code])
+            if latest:
+                national[fuel] = {"price": round(latest[1], 3), "as_of": latest[0]}
+        if national:
+            context["national"] = national
     except Exception:
-        log.exception("EIA national gasoline fetch failed")
+        log.exception("EIA national fetch failed")
 
     # WTI crude spot, weekly (legacy series RWTC)
     try:
@@ -897,7 +939,7 @@ def fetch_eia_context(out_dir: str) -> None:
 
     ctx_path = os.path.join(out_dir, "eia_context.json")
     carried = carry_forward_series(context, load_json_file(ctx_path),
-                                   ["national_regular", "national_as_of", "wti", "wti_as_of"])
+                                   ["midwest", "national", "wti", "wti_as_of"])
     if carried:
         log.warning("  EIA context: kept previous values for %s", ", ".join(carried))
     if context:
@@ -1062,26 +1104,16 @@ def history_reading(history: dict, price_date: str, days: int, slack: int = 3,
     return best[1] if best else None
 
 
-def aaa_is_current(data: dict) -> bool:
-    """Whether the AAA block is recent enough to quote beside today's prices.
-
-    AAA has been unreachable for days at a time (HTTP 403 from 2026-12-04); a
-    carried-forward block compares its own old "today" with its own old "week
-    ago", which is not a statement about this week. Pure.
-    """
-    as_of = history_key_date((data.get("aaa") or {}).get("as_of", ""))
-    today = history_key_date(data.get("price_date", ""))
-    return bool(as_of and today and (today - as_of).days <= SOURCE_MAX_AGE_DAYS["aaa"])
-
-
-def build_summary(data: dict, history: dict | None = None) -> dict:
+def build_summary(data: dict, history: dict | None = None, midwest: dict | None = None) -> dict:
     """A quotable, plain-language summary the WPR newsroom can drop into articles.
 
     Headline average is GasBuddy (our station-derived figure). The week and
     month comparisons come from WPR's own daily history of that same figure, so
-    they never depend on a second source being reachable; the year-ago
-    comparison is AAA's (AAA current vs AAA a year ago), quoted only while the
-    AAA block is current. A milestone clause ("the highest since June 4") comes
+    they never depend on a second source being reachable. WPR's in-town record
+    is younger than a year, so the year-ago comparison is the EIA weekly Midwest
+    average against the same week last year (`midwest`, from eia_context.json),
+    named as the Midwest's and dropped once that survey is two weeks old. A
+    milestone clause ("the highest since June 4") comes
     from our own history when one applies. Pure. Returns {} if there's no
     usable average.
     """
@@ -1107,13 +1139,17 @@ def build_summary(data: dict, history: dict | None = None) -> dict:
         leg(cur, history_reading(history or {}, price_date, 30, method=method), "a month ago"),
     ) if l]
     trend = f" That is {' and '.join(legs)}, by WPR's daily tracking." if legs else ""
-    # Year: AAA against itself, and only while AAA is current.
-    aaa = data.get("aaa") or {}
-    aaa_cur = aaa.get("current", {}).get("regular")
-    if aaa_cur is not None and aaa_is_current(data):
-        year = leg(aaa_cur, aaa.get("year_ago", {}).get("regular"), "a year ago")
+    # Year: the Midwest survey against itself, while it is recent.
+    mw = (midwest or {}).get("regular") or {}
+    today = history_key_date(price_date)
+    try:
+        mw_age = (today - date.fromisoformat(mw.get("as_of", ""))).days if today else None
+    except ValueError:
+        mw_age = None
+    if mw_age is not None and mw_age <= SOURCE_MAX_AGE_DAYS["eia_context"] and mw.get("price") is not None:
+        year = leg(mw["price"], mw.get("year_ago"), "a year ago")
         if year:
-            trend += f" AAA puts the statewide average {year}."
+            trend += f" Across the Midwest, regular is {year}, according to the EIA's weekly survey."
 
     # Cheapest / priciest metro across all shown cities with a plausible price
     # (includes carried-forward stale ones, which the widget also displays).
@@ -1248,7 +1284,8 @@ def publish_aaa_only(output_path: str, aaa: dict, previous_data: dict,
     updated["aaa"] = aaa
     if neighbors:
         updated["neighbors"] = neighbors
-    summary = build_summary(updated, load_history(os.path.dirname(os.path.abspath(output_path))))
+    out_dir = os.path.dirname(os.path.abspath(output_path))
+    summary = build_summary(updated, load_history(out_dir), load_midwest(out_dir))
     if summary:
         updated["summary"] = summary
 
@@ -1324,7 +1361,7 @@ def detect_notable_move(data: dict, history: dict) -> dict | None:
 # How old each non-GasBuddy source may be before the run reports it. AAA and the
 # neighbor strip refresh every run; EIA publishes weekly (Mondays, holidays slip);
 # the heating survey is weekly but only from October to March.
-SOURCE_MAX_AGE_DAYS = {"aaa": 3, "neighbors": 3, "eia_weekly": 14, "eia_context": 14,
+SOURCE_MAX_AGE_DAYS = {"eia_weekly": 14, "eia_context": 14,
                        "eia_heating": 14}
 
 
@@ -1357,15 +1394,17 @@ def source_problems(data: dict, eia_weekly: dict | None, eia_context: dict | Non
         elif age > limit:
             problems.append(f"{label}: last updated {stamp} ({age} days ago; limit {limit})")
 
-    check("AAA statewide trend", (data.get("aaa") or {}).get("as_of"), "%m/%d/%y",
-          SOURCE_MAX_AGE_DAYS["aaa"])
-    check("AAA neighboring states", (data.get("neighbors") or {}).get("as_of"), "%m/%d/%y",
-          SOURCE_MAX_AGE_DAYS["neighbors"])
-
+    # AAA is deliberately not checked. It has sat behind a Cloudflare browser
+    # challenge since 2026-12-04; nothing a reader sees depends on it any more
+    # (the year-ago change and the regional comparison are EIA's), and an alert
+    # nobody can act on only hides the next real one.
     weekly = ((eia_weekly or {}).get("regular") or [{}])[-1].get("date")
     check("EIA Midwest weekly", weekly, "%Y-%m-%d", SOURCE_MAX_AGE_DAYS["eia_weekly"])
-    check("EIA national/WTI context", (eia_context or {}).get("national_as_of"), "%Y-%m-%d",
-          SOURCE_MAX_AGE_DAYS["eia_context"])
+    national = (((eia_context or {}).get("national") or {}).get("regular") or {}).get("as_of")
+    check("EIA national/WTI context", national, "%Y-%m-%d", SOURCE_MAX_AGE_DAYS["eia_context"])
+    midwest = (((eia_context or {}).get("midwest") or {}).get("regular") or {})
+    if eia_context is not None and midwest.get("year_ago") is None:
+        problems.append("EIA Midwest year-ago comparison: no data")
     if in_heating_season(today):
         heating = ((eia_heating or {}).get("propane") or [{}])[-1].get("date")
         check("EIA heating fuels (in season)", heating, "%Y-%m-%d",
@@ -1568,7 +1607,7 @@ def main() -> None:
             pass
         elif fresh_count > 0 and data.get("statewide", {}).get("current_avg"):
             validate_output(data)
-            summary = build_summary(data, load_history(out_dir))
+            summary = build_summary(data, load_history(out_dir), load_midwest(out_dir))
             if summary:
                 data["summary"] = summary
                 log.info("Summary: %s", summary["blurb"])
@@ -1602,9 +1641,6 @@ def main() -> None:
         load_json_file(os.path.join(out_dir, "eia_heating.json")),
         central_date(),
     )
-    if FETCH_ERRORS.get("aaa"):
-        problems = [f"{p} — this run: {FETCH_ERRORS['aaa']}" if p.startswith("AAA statewide") else p
-                    for p in problems]
     problems.extend(suspects)
     if not history_written:
         problems.append("History file could not be parsed and was left untouched — restore it from git")

@@ -111,7 +111,15 @@ test('eia_weekly.json + eia_context.json: the Trends chart and context strip', (
     assert.ok(isPrice(last.price));
   }
   const ctx = load('eia_context.json');
-  assert.ok(isPrice(ctx.national_regular) && ISO_DAY.test(ctx.national_as_of), 'national average + date');
+  // The benchmarks Wisconsin is set beside, and the year-ago row (all four fuels).
+  for (const fuel of FUELS) {
+    for (const region of ['midwest', 'national']) {
+      const b = ctx[region]?.[fuel];
+      assert.ok(b && isPrice(b.price) && ISO_DAY.test(b.as_of), `eia_context.${region}.${fuel}`);
+    }
+    const mw = ctx.midwest[fuel];
+    assert.ok(isPrice(mw.year_ago) && ISO_DAY.test(mw.year_ago_as_of), `eia_context.midwest.${fuel} year ago`);
+  }
   assert.ok(typeof ctx.wti === 'number' && ctx.wti > 10 && ctx.wti < 300 && ISO_DAY.test(ctx.wti_as_of), 'WTI + date');
 });
 

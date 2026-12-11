@@ -309,22 +309,21 @@ test('mapFrames: bins against that day\'s average, carries a missing city a week
   assert.deepEqual(plain(L.mapFrames({}, 'regular')), []);
 });
 
-test('fillUp: today, a week ago from the city\'s own history, cheapest station, AAA year', () => {
+test('fillUp: today, a week ago from the city\'s own history, cheapest station, the year change', () => {
   const metros = { Wausau: { current_avg: { regular: 4.43 }, stations: [
     { name: 'BP', prices: { regular: 4.39 } }, { name: 'Amoco', address: '306 W Stewart Ave', prices: { regular: 4.14 } }] } };
   const history = { '10/18/26': { Wausau: { regular: 4.10 } }, '10/25/26': { Wausau: { regular: 4.43 } } };
-  const aaa = { current: { regular: 4.53 }, year_ago: { regular: 2.82 } };
-  const f = L.fillUp({ metros, history, aaa, city: 'Wausau', fuel: 'regular', gallons: 15 });
+  const f = L.fillUp({ metros, history, yearChange: 1.71, city: 'Wausau', fuel: 'regular', gallons: 15 });
   assert.equal(f.cost, 66.45);
   assert.equal(f.week.diff, 4.95);               // 15 × 33¢
   assert.equal(f.cheapest.name, 'Amoco');
   assert.equal(f.cheapest.save, 4.35);           // 15 × 29¢
   assert.equal(f.year, 25.65);                   // 15 × $1.71
   // No week-old reading (history too short) → no week comparison, not a wrong one.
-  const g = L.fillUp({ metros, history: { '10/25/26': history['10/25/26'] }, aaa: {}, city: 'Wausau', fuel: 'regular', gallons: 12 });
+  const g = L.fillUp({ metros, history: { '10/25/26': history['10/25/26'] }, city: 'Wausau', fuel: 'regular', gallons: 12 });
   assert.equal(g.week, null);
   assert.equal(g.year, null);
-  assert.equal(L.fillUp({ metros, history, aaa, city: 'Nowhere', fuel: 'regular', gallons: 12 }), null);
+  assert.equal(L.fillUp({ metros, history, city: 'Nowhere', fuel: 'regular', gallons: 12 }), null);
 });
 
 test('notesInWindow: valid notes in range, for the fuel, oldest first; junk is dropped', () => {
@@ -408,33 +407,36 @@ test('sampling method: no comparison spans a change of method', () => {
   assert.equal(L.methodSince({ '11/19/26': {}, '11/20/26': {} }), null);
 });
 
-test('changeLadder: WPR tracking first, AAA only while current, a stale year dated then dropped', () => {
+test('changeLadder: WPR tracking first, AAA only while current, the year from the Midwest survey', () => {
   const day = 864e5, t = k => L.historyKeyTime(k);
   // 20 daily in-town readings ending 12/10/26, falling a cent a day from $3.27.
   const series = Array.from({ length: 20 }, (_, i) => ({ t: t('12/10/26') - (19 - i) * day, price: +(3.27 - i * 0.01).toFixed(2) }));
   const aaa = as_of => ({ as_of, current: { regular: 3.16 }, yesterday: { regular: 3.16 },
     week_ago: { regular: 3.27 }, month_ago: { regular: 4.15 }, year_ago: { regular: 2.63 } });
-  const rows = a => plain(L.changeLadder({ series, aaa: a, fuel: 'regular', todayKey: '12/10/26' }));
+  const context = { midwest: { regular: { price: 3.166, as_of: '2026-12-07', year_ago: 2.946, year_ago_as_of: '2025-12-08' } } };
+  const rows = (a, c = context) => plain(L.changeLadder({ series, aaa: a, context: c, fuel: 'regular', todayKey: '12/10/26' }));
 
-  // AAA frozen six days ago (the 2026-12-04 block): nothing of its week/month
-  // survives, the year is kept but dated, and the month has no source at all.
+  // AAA frozen six days ago (the 2026-12-04 block): none of it is shown. The
+  // year is the Midwest's, and the month has no source at all yet.
   assert.deepEqual(rows(aaa('12/04/26')), [
     { key: 'yesterday', label: 'Yesterday', c: -1, then: 3.09, source: 'wpr' },
     { key: 'week_ago', label: 'A week ago', c: -7, then: 3.15, source: 'wpr' },
-    { key: 'year_ago', label: 'A year ago', c: 53, then: 2.63, source: 'aaa', asOf: 'Dec 4' },
+    { key: 'year_ago', label: 'A year ago', c: 22, then: 2.946, source: 'eia' },
   ]);
-  // AAA current: it fills the month WPR's 20 days can't reach, and the year is undated.
-  assert.deepEqual(rows(aaa('12/09/26')).map(r => [r.key, r.source, r.c, r.asOf]), [
-    ['yesterday', 'wpr', -1, undefined], ['week_ago', 'wpr', -7, undefined],
-    ['month_ago', 'aaa', -99, undefined], ['year_ago', 'aaa', 53, undefined],
+  // AAA current: it fills the month WPR's 20 days can't reach. The year stays EIA's.
+  assert.deepEqual(rows(aaa('12/09/26')).map(r => [r.key, r.source, r.c]), [
+    ['yesterday', 'wpr', -1], ['week_ago', 'wpr', -7], ['month_ago', 'aaa', -99], ['year_ago', 'eia', 22],
   ]);
-  // More than a fortnight stale, or absent: WPR rows only.
-  assert.deepEqual(rows(aaa('11/20/26')).map(r => r.key), ['yesterday', 'week_ago']);
-  assert.deepEqual(rows(undefined).map(r => r.key), ['yesterday', 'week_ago']);
+  // No survey, one that stopped updating, or no same week last year: WPR rows only.
+  assert.deepEqual(rows(undefined, {}).map(r => r.key), ['yesterday', 'week_ago']);
+  assert.deepEqual(rows(undefined, { midwest: { regular: { ...context.midwest.regular, as_of: '2026-11-16' } } }).map(r => r.key), ['yesterday', 'week_ago']);
+  assert.deepEqual(rows(undefined, { midwest: { regular: { price: 3.166, as_of: '2026-12-07' } } }).map(r => r.key), ['yesterday', 'week_ago']);
+  assert.deepEqual(plain(L.midwestYear(context, 'regular', '12/10/26')), { now: 3.166, then: 2.946, diff: 3.166 - 2.946, c: 22 });
+  assert.equal(L.midwestYear(context, 'diesel', '12/10/26'), null);
   // A missed day: no "yesterday" row rather than a two-day change under that name.
   const gap = series.filter(p => p.t !== t('12/09/26'));
   assert.deepEqual(plain(L.changeLadder({ series: gap, aaa: undefined, fuel: 'regular', todayKey: '12/10/26' })).map(r => r.key), ['week_ago']);
-  assert.deepEqual(plain(L.changeLadder({ series: [], aaa: aaa('12/10/26'), fuel: 'regular', todayKey: '12/10/26' })).map(r => r.source), ['aaa', 'aaa', 'aaa', 'aaa']);
+  assert.deepEqual(plain(L.changeLadder({ series: [], aaa: aaa('12/10/26'), fuel: 'regular', todayKey: '12/10/26' })).map(r => r.source), ['aaa', 'aaa', 'aaa']);
   assert.equal(L.aaaAge({ as_of: '12/04/26' }, '12/10/26'), 6);
   assert.equal(L.aaaAge({}, '12/10/26'), null);
 });
@@ -461,4 +463,28 @@ test('single-city view: matchCity, cityStanding and a city-named story', () => {
   const series = ser('2026-12-01', [3.25, 3.24, 3.22, 3.21, 3.2, 3.19, 3.17, 3.15, 3.14, 3.13]);
   assert.equal(L.statewideStory(series, 'regular', 'Wausau').headline, 'Wausau regular gas is down 9¢ in a week');
   assert.match(L.statewideStory(series, 'regular').headline, /^Wisconsin regular gas/);
+});
+
+test('regionCompare: Wisconsin beside the EIA Midwest and U.S. averages', () => {
+  const context = {
+    midwest: { regular: { price: 3.166, as_of: '2026-12-07' }, diesel: { price: 5.161, as_of: '2026-12-07' } },
+    national: { regular: { price: 3.464, as_of: '2026-12-07' }, diesel: { price: 5.286, as_of: '2026-11-16' } },
+  };
+  const cmp = L.regionCompare({ wi: 3.08, context, fuel: 'regular', todayKey: '12/10/26' });
+  assert.deepEqual(plain(cmp.points), [
+    { code: 'WI', name: 'Wisconsin', price: 3.08, me: true },
+    { code: 'Midwest', name: 'Midwest average', price: 3.166 },
+    { code: 'U.S.', name: 'U.S. average', price: 3.464 },
+  ]);
+  assert.equal(cmp.text, '9¢ below the Midwest, 38¢ below the U.S.');
+  assert.equal(cmp.weekOf, 'Dec 7');
+  // A benchmark more than two weeks old is left out; above and level are said plainly.
+  const d = L.regionCompare({ wi: 5.2, context, fuel: 'diesel', todayKey: '12/10/26' });
+  assert.deepEqual(plain(d.points.map(p => p.code)), ['WI', 'Midwest']);
+  assert.equal(d.text, '4¢ above the Midwest');
+  assert.equal(L.regionCompare({ wi: 3.166, context, fuel: 'regular', todayKey: '12/10/26' }).text, 'level with the Midwest, 29¢ below the U.S.');
+  // Nothing to set Wisconsin beside, or no Wisconsin figure: no strip.
+  assert.equal(L.regionCompare({ wi: 3.08, context: {}, fuel: 'regular', todayKey: '12/10/26' }), null);
+  assert.equal(L.regionCompare({ wi: 3.08, context, fuel: 'premium', todayKey: '12/10/26' }), null);
+  assert.equal(L.regionCompare({ wi: null, context, fuel: 'regular', todayKey: '12/10/26' }), null);
 });

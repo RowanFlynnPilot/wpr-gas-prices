@@ -32,16 +32,15 @@ The scraper pulls from the cloud — no proxies, no paid services beyond a free 
 1. **GasBuddy** — per-city station prices and names for 22 Wisconsin cities, via
    GasBuddy's GraphQL API. Uses `curl_cffi` (Chrome impersonation) to fetch like a
    real browser, so no proxy is required.
-2. **AAA** — the statewide **year-ago** comparison, from AAA's public state page.
-   Day, week and month changes come from WPR's own daily record of the GasBuddy
-   average, so they don't depend on AAA being reachable. When AAA stops updating
-   (it refused our requests from Dec. 4, 2026) its figures are shown with their
-   date for two weeks and then dropped, never passed off as current. AAA is
-   fetched **independently** of GasBuddy. The same AAA pages also
-   supply the widget's **"Across the border"** strip (Minnesota, Iowa, Illinois,
-   Michigan vs. Wisconsin).
+2. **WPR's own daily record** of that GasBuddy average — the day, week and month
+   changes. Nothing else has to be reachable for those.
 3. **EIA** (U.S. Energy Information Administration) — weekly Midwest fuel-price
-   trends, plus the U.S. national average and WTI crude for context. Requires a free
+   trends, plus the U.S. national average and WTI crude for context. EIA also
+   supplies the **year-ago** comparison (the Midwest average against the same week
+   last year, always labelled "Midwest") and the **"Wisconsin and the region"**
+   line. Both used to come from AAA, whose site began turning away automated
+   requests on Dec. 4, 2026; WPR's own year-ago figure becomes possible in late
+   November 2027, a year after in-town tracking began. Requires a free
    `EIA_API_KEY`; if it's missing, this part is simply skipped and everything else
    still works.
 4. **EIA heating fuels** (same key) — the **Home Heating** tab: Wisconsin's weekly
@@ -77,7 +76,7 @@ switches over on its own if the cloud run ever stops delivering.
 
 If a run is anything less than healthy — a scraper error, a failed push, a
 *partial* scrape where cities fell back to carried-forward prices, any source
-(AAA, EIA, the heating survey) that has quietly stopped updating, a city whose
+(EIA, the heating survey) that has quietly stopped updating, a city whose
 price jumped implausibly in one run, a newsletter image that failed to render, or
 a push that the live site never picked up — a GitHub issue is opened ("Local gas-price runner failing" for your machine, "Gas scraper needs
 attention" for the cloud run), and closed again after the next healthy run. Task
@@ -106,7 +105,7 @@ GasBuddy sits behind Cloudflare, which sometimes blocks GitHub's servers outrigh
 days at a stretch. When that happens the widget does **not** go blank or silently show
 old numbers as if they were new:
 
-- AAA's statewide trend and the newsroom blurb still refresh normally.
+- The EIA figures (Midwest, U.S., home heating) still refresh normally.
 - Station-level and per-metro prices hold their last known values.
 - The header switches to an amber "Updated N days ago", so the staleness is visible.
 - An issue is opened on the repo saying which sources were reachable; it closes
