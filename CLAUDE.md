@@ -125,7 +125,7 @@ Python scraper  ──▶  GitHub Actions cron  ──▶  static JSON in /docs
 | `.github/workflows/tests.yml` | CI: runs pytest on push/PR | Rarely |
 | `docs/index.html` | The widget UI, full 720px layout (reads the JSON) | Yes — design/colors |
 | `docs/index-compact.html` | Compact 360px widget variant for narrow embeds (same JSON) | Yes — keep in sync with index.html |
-| `docs/widget-logic.js` | Pure logic shared by both widgets (deltas, history ordering, station extremes, sorting, escaping, trend story, map bins) | Yes — with its tests; bump `?v=` in **all four** pages (index, compact, digest, social; now 20) |
+| `docs/widget-logic.js` | Pure logic shared by both widgets (deltas, history ordering, station extremes, sorting, escaping, trend story, map bins) | Yes — with its tests; bump `?v=` in **all four** pages (index, compact, digest, social; now 21) |
 | `docs/wi-outline.js` | Wisconsin outline path + projection constants for the Metro tab map | **Never by hand** — `scripts/build-wi-outline.py` generates it |
 | `scripts/build-wi-outline.py` | One-off: Natural Earth 1:10m states (lakes clipped) → projected, simplified `docs/wi-outline.js` | Rarely |
 | `tests/widget-logic.test.mjs` | Node tests for that file — evaluates the exact script the browser loads | Yes — when changing widget logic |
@@ -434,6 +434,22 @@ Python scraper  ──▶  GitHub Actions cron  ──▶  static JSON in /docs
   on the Trends hint line (which then wraps one line more: 963/905/867/790/752px
   at frame widths 288/343/468/600/720, inside that tab's embed clamp), and as a
   sentence on the digest and in `digest.txt`. Not on the compact widget or social card.
+- **What's in a gallon (Price Trends tab, from 2026-12-11).** `L.gallonBreakdown()`
+  splits today's statewide average for the active fuel into crude oil (WTI / 42),
+  Wisconsin tax, federal tax and "refining, delivery and the station" (the
+  remainder), in whole cents that sum to the displayed price; drawn as one stacked
+  bar with a labelled key under the chart. The remainder is one part on purpose:
+  EIA's wholesale prices are Gulf Coast, not Wisconsin terminals, so a
+  refining-vs-retail split would be invented. Tax rates are constants
+  (`L.FUEL_TAXES`: federal 18.4 gasoline / 24.4 diesel; Wisconsin 30.9 + 2.0
+  inspection fee, checked 2026-12-11) - update them if a rate changes or a federal
+  gas-tax holiday passes. Returns null (no block) when WTI is more than 14 days
+  behind `price_date` or crude plus tax exceeds the pump price. The footnote is
+  hidden at 560px and below to hold the height. Trends tab with it, worst case
+  (wholesale line wrapping): 1116/1027/972/911/947/894/841px at frame widths
+  288/343/468/521/561/600/720 - inside the main embed's clamp (tightest: 13px
+  spare at 468 and 561), and the Trends-only embed code was raised to match.
+  Pages that embedded the Trends-only code before this date need the new one.
 - **Holiday travel line.** `L.holidayLine()` returns a line only in the 14 days
   up to and including Memorial Day, July Fourth, Labor Day, Thanksgiving and
   Christmas: the countdown, a fill-up at Wisconsin's average for the active fuel,
@@ -464,7 +480,7 @@ Python scraper  ──▶  GitHub Actions cron  ──▶  static JSON in /docs
   (statewide/metro/trends/heating), `fuel=`, `range=6|12` and `heat=` once at
   load; unknown values fall back silently. README gives embed codes for the
   Heating (`clamp(1150px, calc(1980px - 153vw), 1500px)`) and Trends
-  (`clamp(820px, calc(1413px - 106vw), 1090px)`) tabs, measured 2026-10-25:
+  (`clamp(960px, calc(1410px - 85vw), 1150px)`, re-measured 2026-12-11) tabs, measured 2026-10-25:
   Heating 1424/1301/1155/1075/1035px and Trends 1055/985/867/790/790px at frame
   widths 288/343/468/600/720 (frame ≈ viewport − 32px on phones).
 - **Muted text passes 4.5:1.** `--ink-faint` is `#6a6a6a` (was `#999`, 2.7:1) in

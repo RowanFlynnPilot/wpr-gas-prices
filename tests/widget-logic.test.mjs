@@ -553,3 +553,25 @@ test('wholesaleOutlook: last week\'s wholesale move, when it is big and recent e
   assert.equal(L.wholesaleOutlook({}, 'regular', '12/11/26'), null);
   assert.equal(L.wholesaleOutlook({ wholesale: { gasoline: { price: 2.5, as_of: '2026-12-08' } } }, 'regular', '12/11/26'), null);
 });
+
+test('gallonBreakdown: crude, the two taxes and everything else add up to the pump price', () => {
+  const context = { wti: 85.35, wti_as_of: '2026-12-04' };
+  const b = L.gallonBreakdown(context, 'regular', 3.076, '12/11/26');
+  assert.equal(b.total, 308);
+  assert.equal(b.parts.map(p => [p.key, p.cents, p.share].join(' ')).join(', '),
+    'crude 203 66, rest 54 18, state 33 11, federal 18 6');
+  assert.equal(b.parts.reduce((n, p) => n + p.cents, 0), b.total);
+  assert.equal(b.text, 'Of the $3.08 Wisconsin drivers pay for a gallon of regular gas, about $2.03 is the cost of crude oil, ' +
+    '51¢ is state and federal tax, and 54¢ covers refining, delivery and the station.');
+  // Diesel carries the higher federal tax.
+  const d = L.gallonBreakdown(context, 'diesel', 5.178, '12/11/26');
+  assert.equal(d.parts.map(p => p.cents).join(' '), '203 258 33 24');
+  // A higher grade's premium lands in refining, not in crude or tax.
+  assert.equal(L.gallonBreakdown(context, 'premium', 4.322, '12/11/26').parts.map(p => p.cents).join(' '), '203 178 33 18');
+  // Crude price too old to set beside today's pump price, or missing: nothing.
+  assert.equal(L.gallonBreakdown(context, 'regular', 3.076, '12/19/26'), null);
+  assert.equal(L.gallonBreakdown({}, 'regular', 3.076, '12/11/26'), null);
+  assert.equal(L.gallonBreakdown(context, 'regular', null, '12/11/26'), null);
+  // Crude and tax alone exceed the pump price (a crude spike not yet at the pump): no split.
+  assert.equal(L.gallonBreakdown({ wti: 120, wti_as_of: '2026-12-04' }, 'regular', 3.076, '12/11/26'), null);
+});

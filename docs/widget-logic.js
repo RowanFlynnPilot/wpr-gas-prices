@@ -582,6 +582,46 @@
     };
   }
 
+  // ── What's in a gallon ──
+  // Splits today's Wisconsin average into what can be stated as fact: crude oil
+  // (WTI per barrel / 42 gallons), the two taxes, and everything else. The
+  // "everything else" is deliberately one part: EIA's wholesale prices are for
+  // the Gulf Coast, not the terminals Wisconsin stations buy from, so a
+  // refining-vs-retail split here would be invented.
+  // Taxes, cents per gallon (checked 2026-12-11): federal 18.4 gasoline / 24.4
+  // diesel, unchanged since 1993 (EIA); Wisconsin 30.9 motor fuel tax (unchanged
+  // since 2006) + 2.0 petroleum inspection fee (Wis. Stat. 168.12). Update these
+  // if either changes - Congress had gas-tax-holiday bills in committee in 2026.
+  const FUEL_TAXES = {
+    gasoline: { federal: 18.4, state: 32.9 },
+    diesel: { federal: 24.4, state: 32.9 },
+  };
+  const GALLONS_PER_BARREL = 42;
+  function gallonBreakdown(context, fuel, price, todayKey) {
+    if (!context || typeof context.wti !== 'number' || typeof price !== 'number') return null;
+    const age = eiaAge(context.wti_as_of, todayKey);
+    if (age == null || age > EIA_KEEP_DAYS) return null;
+    const tax = FUEL_TAXES[fuel === 'diesel' ? 'diesel' : 'gasoline'];
+    const total = Math.round(price * 100);
+    const crude = Math.round(context.wti / GALLONS_PER_BARREL * 100);
+    const federal = Math.round(tax.federal), state = Math.round(tax.state);
+    const rest = total - crude - federal - state;
+    if (rest <= 0 || crude <= 0) return null;       // crude and pump prices out of step: no honest split
+    const part = (key, label, cents) => ({ key, label, cents, share: Math.round(cents / total * 100) });
+    const parts = [
+      part('crude', 'Crude oil', crude),
+      part('rest', 'Refining, delivery and the station', rest),
+      part('state', 'Wisconsin tax', state),
+      part('federal', 'Federal tax', federal),
+    ];
+    const m = c => centsText(c / 100);
+    return {
+      total, parts, tax, wti: context.wti, wtiAsOf: context.wti_as_of,
+      text: `Of the ${m(total)} Wisconsin drivers pay for a gallon of ${FUEL_PHRASE[fuel] || fuel}, about ${m(crude)} is the cost of crude oil, ` +
+        `${m(state + federal)} is state and federal tax, and ${m(rest)} covers refining, delivery and the station.`,
+    };
+  }
+
   // ── Holiday travel line ──
   // In the two weeks before a driving holiday: how far off it is, what a tank
   // costs at today's Wisconsin average, and how Midwest prices compare with a
@@ -755,7 +795,7 @@
     FUELS, esc, historyKeyTime, sortedHistoryKeys, previousReading, comparisonLabel, methodOf, methodSince,
     delta, freshness, extremeStations, sortMetroNames, mapsUrl,
     isoTime, seasonOf, seasonLabel, heatingSummary, seasonPoints, fillCost,
-    shortDate, centsText, valueAt, readingAtOrBefore, trendStory, statewideStory, matchCity, cityStanding, changeLadder, chartFileName, holidayLine, wholesaleOutlook, EIA_KEEP_DAYS, midwestYear, regionCompare, mapFrames, VEHICLES, fillUp, NOTE_MAX, validNote, notesInWindow, HEATING_TANKS, sameWeekLastSeason, heatingStory, gapShare, gapContext, sharpestWeek, lastMoveAsBig,
+    shortDate, centsText, valueAt, readingAtOrBefore, trendStory, statewideStory, matchCity, cityStanding, changeLadder, chartFileName, holidayLine, wholesaleOutlook, gallonBreakdown, FUEL_TAXES, EIA_KEEP_DAYS, midwestYear, regionCompare, mapFrames, VEHICLES, fillUp, NOTE_MAX, validNote, notesInWindow, HEATING_TANKS, sameWeekLastSeason, heatingStory, gapShare, gapContext, sharpestWeek, lastMoveAsBig,
     CITY_COORDS, CENTRAL_WI, LOCAL_ONLY, projectWI, PRICE_BINS, priceBin, rankMetros, centralShare,
   };
 })();

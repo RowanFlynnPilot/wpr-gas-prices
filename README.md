@@ -194,7 +194,7 @@ off-season heating banner):
 ```
 
 ```html
-<iframe src="https://rowanflynnpilot.github.io/wpr-gas-prices/?tab=trends" title="Wisconsin gas price trends from Wausau Pilot &amp; Review" style="display:block;width:100%;max-width:720px;height:clamp(820px, calc(1413px - 106vw), 1090px);margin:0 auto;border:0;"></iframe>
+<iframe src="https://rowanflynnpilot.github.io/wpr-gas-prices/?tab=trends" title="Wisconsin gas price trends from Wausau Pilot &amp; Review" style="display:block;width:100%;max-width:720px;height:clamp(960px, calc(1410px - 85vw), 1150px);margin:0 auto;border:0;"></iframe>
 ```
 
 **Holiday travel line.** In the two weeks before Memorial Day, July Fourth,
@@ -210,6 +210,13 @@ newsletter card a sentence. Pump prices tend to follow wholesale prices: over
 the past five years the Midwest average moved the same way the following week
 about 7 times in 10. It is a signal, not a forecast, and it says nothing when
 the week's move was small. Source: EIA daily spot prices.
+
+**What's in a gallon.** Under the Price Trends chart, a bar splits today's
+Wisconsin average into crude oil, Wisconsin tax, federal tax and everything else
+(refining, delivery and the station). Crude is EIA's weekly WTI price divided by
+the 42 gallons in a barrel; the taxes are fixed rates (Wisconsin 32.9 cents,
+federal 18.4 cents on gasoline and 24.4 on diesel). It is an estimate and is
+labelled as one. If either tax rate changes, tell whoever maintains the code.
 
 **Charts for stories.** The 30-day chart, the Price Trends chart and each city
 card have a **Save chart** button. It downloads the chart as a PNG with its

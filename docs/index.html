@@ -295,6 +295,19 @@
   .wpr-tr-surge.up { stroke:#b3362a; } .wpr-tr-surge.down { stroke:var(--accent); }
   .wpr-tr-sw-surge { border-top-width:5px; border-top-color:#b3362a; } .wpr-tr-sw-surge.down { border-top-color:var(--accent); }
   .wpr-tr-tile-of { font-family:'DM Sans',sans-serif; font-size:12px; font-weight:500; color:var(--ink-light); }
+  /* What's in a gallon: one stacked bar, product in teal, tax in gray */
+  .wpr-gal { margin-top:14px; padding-top:10px; border-top:1px solid var(--rule-light); }
+  .wpr-gal-bar { display:flex; gap:2px; height:14px; margin:6px 0 7px; }
+  .wpr-gal-bar i { display:block; min-width:3px; }
+  .wpr-gal-bar i:first-child { border-radius:4px 0 0 4px; } .wpr-gal-bar i:last-child { border-radius:0 4px 4px 0; }
+  .wpr-gal-crude { background:var(--accent-dark); } .wpr-gal-rest { background:var(--accent-light); }
+  .wpr-gal-state { background:#7d848c; } .wpr-gal-federal { background:#b4bac1; }
+  .wpr-gal-key { display:grid; grid-template-columns:repeat(4,auto); justify-content:space-between; gap:4px 12px; font-size:11.5px; color:var(--ink-mid); }
+  .wpr-gal-key span { display:flex; align-items:baseline; gap:5px; }
+  .wpr-gal-key i { flex:none; width:9px; height:9px; border-radius:2px; align-self:center; }
+  .wpr-gal-key b { color:var(--ink); font-variant-numeric:tabular-nums lining-nums; }
+  .wpr-gal-note { font-size:10.5px; color:var(--ink-faint); margin-top:5px; }
+  @media (max-width:560px) { .wpr-gal-key { grid-template-columns:1fr 1fr; justify-content:stretch; } .wpr-gal-note { display:none; } }
   .wpr-tr-hint { font-size:11px; color:var(--ink-faint); text-align:right; margin-top:2px; }
   .wpr-method-line { stroke:#8a8a8a; stroke-width:1; stroke-dasharray:1 3; }
   .wpr-tr-hit { cursor:crosshair; }
@@ -441,7 +454,7 @@
   </div>
 </noscript>
 <!-- Shared, unit-tested logic. Bump ?v= whenever its API changes (see the file's header). -->
-<script src="./widget-logic.js?v=20"></script>
+<script src="./widget-logic.js?v=21"></script>
 <script src="./wi-outline.js?v=1"></script>
 <script>
 (function() {
@@ -1620,6 +1633,16 @@
         ${sharp ? `<span><i class="wpr-tr-sw wpr-tr-sw-surge ${sharp.change > 0 ? 'up' : 'down'}"></i>Sharpest week</span>` : ''}
       </div>` : `<div class="wpr-tr-legend"><span>U.S. EIA weekly Midwest benchmark</span></div>`;
 
+    // What's in a gallon: today's statewide average split into crude, taxes and the rest.
+    const gal = L.gallonBreakdown(contextData, activeFuel, data.statewide?.current_avg?.[activeFuel], data.price_date);
+    const galHtml = gal ? `<div class="wpr-gal">
+        <div class="wpr-tr-kicker">What\u2019s in a ${L.centsText(gal.total / 100)} gallon of ${esc(fuelLabel(activeFuel).toLowerCase())} · estimate</div>
+        <div class="wpr-gal-bar" role="img" aria-label="${esc(gal.text)}">${gal.parts.map(p =>
+          `<i class="wpr-gal-${p.key}" style="flex:${p.cents} 0 0" title="${esc(p.label)}: ${L.centsText(p.cents / 100)}, ${p.share}% of the price"></i>`).join('')}</div>
+        <div class="wpr-gal-key">${gal.parts.map(p =>
+          `<span><i class="wpr-gal-${p.key}"></i>${esc(p.label)} <b>${L.centsText(p.cents / 100)}</b></span>`).join('')}</div>
+        <div class="wpr-gal-note">Crude oil at $${gal.wti.toFixed(2)} a barrel (EIA, week of ${L.shortDate(L.isoTime(gal.wtiAsOf))}), 42 gallons to the barrel. Taxes: Wisconsin ${gal.tax.state}¢, federal ${gal.tax.federal}¢.</div>
+      </div>` : '';
     // Where prices are heading takes the crude-oil slot on this line when there is a move to report.
     const trOutlook = L.wholesaleOutlook(contextData, activeFuel, data.price_date);
     return `${controls}
@@ -1636,6 +1659,7 @@
         ${svg}
         <div class="wpr-tr-hint">${(o => o ? `<span title="${esc(o.text)}">${esc(o.short)}</span> · ` : '')(trOutlook)}${contextData?.wti != null && !trOutlook ? `Crude oil (WTI): $${contextData.wti.toFixed(2)} a barrel${contextData.wti_as_of ? `, ${L.shortDate(L.isoTime(contextData.wti_as_of))}` : ''} · ` : ''}Hover or tap the chart to read any day.</div>
         ${noteKey}
+        ${galHtml}
       </div>`;
   }
 
