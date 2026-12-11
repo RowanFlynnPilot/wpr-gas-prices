@@ -228,8 +228,8 @@ the 42 gallons in a barrel; the taxes are fixed rates (Wisconsin 32.9 cents,
 federal 18.4 cents on gasoline and 24.4 on diesel). It is an estimate and is
 labelled as one. If either tax rate changes, tell whoever maintains the code.
 
-**Charts for stories.** The 30-day chart, the Price Trends chart and each city
-card have a **Save chart** button. It downloads the chart as a PNG with its
+**Charts for stories.** The 30-day chart, the Price Trends chart, the metro map,
+the home-heating chart and each city card have a **Save chart** button. It downloads the chart as a PNG with its
 headline, source line and WPR's name, ready to place in a story or post.
 
 **One city, for a local story.** Add `?city=` and the city's name to get a card for

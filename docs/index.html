@@ -1055,6 +1055,7 @@
     chartExports[kind] = info;
     return `<button type="button" class="wpr-dl" data-dl="${kind}" aria-label="Save this chart as an image">↓ Save chart</button>`;
   }
+  const DL_TARGET = { trends: '.wpr-tr-svg.wpr-tr-main', spark: '.wpr-st-spark', map: '.wpr-map-svg', heating: '.wpr-tr-svg.wpr-ht-main' };
   const DL_PROPS = ['fill', 'fill-opacity', 'stroke', 'stroke-width', 'stroke-opacity', 'stroke-dasharray', 'stroke-linecap',
     'stroke-linejoin', 'opacity', 'font-family', 'font-size', 'font-weight', 'font-style', 'font-variant-numeric',
     'letter-spacing', 'text-anchor', 'paint-order', 'visibility', 'display'];
@@ -1086,8 +1087,8 @@
     });
     // Hover layers and hit areas mean nothing in a still image (matched on the
     // original, since the copy's classes are gone).
-    from.forEach((el, i) => { if (i && el.matches('.wpr-tr-hover, .wpr-st-hover, .wpr-tr-hit')) to[i].remove(); });
-    ['class', 'role', 'tabindex', 'aria-label'].forEach(a => copy.removeAttribute(a));
+    from.forEach((el, i) => { if (i && el.matches('.wpr-tr-hover, .wpr-st-hover, .wpr-tr-hit, .wpr-chart-hit')) to[i].remove(); });
+    to.forEach(el => ['class', 'role', 'tabindex', 'aria-label', 'data-city'].forEach(a => el.removeAttribute(a)));
     const pad = 24, outW = Math.max(W + 2 * pad, 480), inner = outW - 2 * pad;
     const serif = "Georgia,'Times New Roman',serif", sans = 'Arial,Helvetica,sans-serif';
     const titleLines = wrapLines(info.title, `700 22px ${serif}`, inner);
@@ -1097,6 +1098,22 @@
     for (const l of titleLines) { head += `<text x="${pad}" y="${y}" font-family="${serif}" font-size="22" font-weight="700" fill="#1a1a1a">${esc(l)}</text>`; y += 27; }
     y -= 4;
     for (const l of subLines) { head += `<text x="${pad}" y="${y}" font-family="${sans}" font-size="13" fill="#555">${esc(l)}</text>`; y += 17; }
+    if (info.legend && info.legend.length) {
+      const ctx = (textW.c || (textW.c = document.createElement('canvas'))).getContext('2d');
+      ctx.font = `12px ${sans}`;
+      let x = pad;
+      y += 4;
+      for (const item of info.legend) {
+        const mark = item.line ? 22 : 11, w = mark + 6 + ctx.measureText(item.label).width;
+        if (x > pad && x + w > outW - pad) { x = pad; y += 18; }
+        head += item.line
+          ? `<line x1="${x}" x2="${x + mark}" y1="${y - 4}" y2="${y - 4}" stroke="${item.color}" stroke-width="${item.dash ? 2 : 3}"${item.dash ? ' stroke-dasharray="5 4"' : ''}/>`
+          : `<rect x="${x}" y="${y - 10}" width="${mark}" height="${mark}" rx="2" fill="${item.color}"/>`;
+        head += `<text x="${x + mark + 6}" y="${y}" font-family="${sans}" font-size="12" fill="#444">${esc(item.label)}</text>`;
+        x += w + 16;
+      }
+      y += 14;
+    }
     const chartY = y + 2;
     let fy = chartY + H + 24, foot = `<line x1="${pad}" x2="${outW - pad}" y1="${chartY + H + 8}" y2="${chartY + H + 8}" stroke="#d9dcdc"/>`;
     footLines.forEach((l, i) => { foot += `<text x="${pad}" y="${fy}" font-family="${sans}" font-size="11" font-weight="${i === footLines.length - 1 ? 700 : 400}" fill="${i === footLines.length - 1 ? '#2d6259' : '#6a6a6a'}">${esc(l)}</text>`; fy += 15; });
@@ -1108,7 +1125,9 @@
   }
   function saveChart(btn) {
     const info = chartExports[btn.dataset.dl];
-    const svgEl = widget.querySelector(btn.dataset.dl === 'trends' ? '.wpr-tr-svg.wpr-tr-main' : '.wpr-st-spark');
+    // The map is saved as it stands today, not mid-replay.
+    if (btn.dataset.dl === 'map') { stopTimelapse(); showFrame(framesFor(activeFuel).length - 1); }
+    const svgEl = widget.querySelector(DL_TARGET[btn.dataset.dl]);
     if (!info || !svgEl) return;
     const say = text => { btn.textContent = text; setTimeout(() => { btn.textContent = '↓ Save chart'; btn.disabled = false; }, 1800); };
     btn.disabled = true;
@@ -1842,7 +1861,12 @@
 
     return `
       <div class="wpr-map">
-        <div class="wpr-tr-kicker">${fuelLabel(activeFuel)} · state average ${money2(avg)}</div>
+        <div class="wpr-tr-kickrow"><div class="wpr-tr-kicker">${fuelLabel(activeFuel)} · state average ${money2(avg)}</div>${dlButton('map', {
+          title: `Where ${FUEL_WORD[activeFuel] || 'gas'} costs more, and less, than the Wisconsin average`,
+          sub: `${fuelLabel(activeFuel)} · city averages against the state average of ${money2(avg)} · cheapest ${cheap.name} ${money2(cheap.price)}, priciest ${dear.name} ${money2(dear.price)}`,
+          legend: L.PRICE_BINS.map((label, i) => ({ color: BIN_COLORS[i], label })),
+          source: 'Source: Wausau Pilot & Review daily tracking of GasBuddy station prices, the 20 stations nearest each city center',
+          file: L.chartFileName({ place: 'Wisconsin', fuel: activeFuel, kind: 'map', dateKey: data.price_date }) })}</div>
         <h3 class="wpr-tr-title">Where ${FUEL_WORD[activeFuel] || 'gas'} costs more, and less, than the state average</h3>
         <p class="wpr-tr-dek">${spreadPhrase(L.centsText(dear.price - cheap.price))} spread across the state: cheapest in <b>${esc(cheap.name)}</b> (${money2(cheap.price)}), priciest in <b>${esc(dear.name)}</b> (${money2(dear.price)}). City averages use the 20 stations nearest each city's center${(n => n ? `; the state average covers the ${Object.keys(data.metros).length - n} larger cities` : '')(Object.keys(data.metros).filter(c => L.LOCAL_ONLY.includes(c)).length)}.</p>
         <div class="wpr-map-grid">
@@ -2180,7 +2204,7 @@
         <span><i class="wpr-tr-sw"></i>${L.seasonLabel(sum.season)}${sum.inSeason ? ' · this winter' : ''}</span>
         ${prev.length ? `<span><i class="wpr-tr-sw wpr-tr-sw-dash"></i>${L.seasonLabel(sum.season - 1)} · last winter</span>` : ''}
       </div>
-      <svg viewBox="0 0 ${W} ${H}" class="wpr-tr-svg" role="img" aria-label="${esc(aria)}">${svg}</svg>`;
+      <svg viewBox="0 0 ${W} ${H}" class="wpr-tr-svg wpr-ht-main" role="img" aria-label="${esc(aria)}">${svg}</svg>`;
   }
 
   // Natural gas is monthly and ~3 months late: a dated figure with a 13-month line.
@@ -2235,7 +2259,13 @@
       <div class="wpr-heat-grid">${renderHeatingCard('propane')}${renderHeatingCard('heating_oil')}</div>
       <div class="wpr-gas-fuel-row">${fuelBtns}</div>
       <div class="wpr-tr">
-        <div class="wpr-tr-kicker">${HEATING_FUELS[heatingFuel].label} · this winter vs last</div>
+        <div class="wpr-tr-kickrow"><div class="wpr-tr-kicker">${HEATING_FUELS[heatingFuel].label} · this winter vs last</div>${(sum => sum ? dlButton('heating', {
+          title: `Wisconsin ${HEATING_FUELS[heatingFuel].label.toLowerCase()}: this winter and last`,
+          sub: `Residential price per gallon · weekly, October through March · latest ${money2(sum.latest.price)}, week of ${L.shortDate(L.isoTime(sum.latest.date))}`,
+          legend: [{ line: true, color: '#2d6259', label: L.seasonLabel(sum.season) + (sum.inSeason ? ' (this winter)' : '') },
+            { line: true, dash: true, color: '#8a8a8a', label: L.seasonLabel(sum.season - 1) + ' (last winter)' }],
+          source: 'Source: U.S. EIA State Heating Oil and Propane Program, a weekly survey of dealers',
+          file: L.chartFileName({ place: 'Wisconsin', fuel: heatingFuel, kind: 'winter', dateKey: data.price_date }) }) : '')(sums[heatingFuel])}</div>
         ${buildSeasonChart(heatingData[heatingFuel], HEATING_FUELS[heatingFuel].label)}
       </div>
       ${gasStrip}

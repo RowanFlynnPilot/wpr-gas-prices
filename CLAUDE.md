@@ -500,6 +500,14 @@ Python scraper  ──▶  GitHub Actions cron  ──▶  static JSON in /docs
   an SVG drawn as an image cannot load web fonts. Heights after adding it
   (2026-12-11): Statewide 932/1039 at 343/288; Trends 906/947; Wausau city card
   945/985, all inside the published embed heights.
+- **Save chart also covers the metro map and the heating chart (2026-12-11).**
+  `DL_TARGET` maps a button's kind to its SVG (`trends`, `spark`, `map`,
+  `heating`). Those two charts keep their legends in HTML, which an exported
+  image can't see, so `dlButton()` info may carry `legend: [{color, label, line?,
+  dash?}]`, drawn as a key under the subtitle. The map is always saved as today:
+  the time-lapse is stopped and reset first. Heating tab with the button:
+  1392/1242/1150/1046/1031px at frame widths 288/343/468/600/720 (the kicker row
+  wraps at 288), inside that tab's embed clamp.
 - **Links open a specific view.** `applyViewFromUrl()` reads `?tab=`
   (statewide/metro/trends/heating), `fuel=`, `range=6|12` and `heat=` once at
   load; unknown values fall back silently. README gives embed codes for the
