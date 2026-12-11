@@ -79,7 +79,7 @@
   .wpr-summary-copy { flex-shrink:0; font-family:'DM Sans',sans-serif; font-size:10px; font-weight:600; color:var(--accent); background:#fff; border:1px solid var(--rule); border-radius:4px; padding:4px 9px; cursor:pointer; transition:all 0.12s; }
   .wpr-summary-copy:hover { border-color:var(--accent); background:var(--accent-pale); }
   .wpr-state-grid { display:grid; grid-template-columns:1fr 1.18fr 1fr; gap:8px; padding:14px 14px 10px; align-items:stretch; }
-  .wpr-state-card { background:#fff; border:1px solid var(--rule-light); border-radius:var(--radius); padding:14px 8px; text-align:center; box-shadow:0 1px 3px rgba(20,50,45,0.05); display:flex; flex-direction:column; justify-content:center; }
+  .wpr-state-card { background:#fff; border:1px solid var(--rule-light); border-radius:var(--radius); padding:10px 8px; text-align:center; box-shadow:0 1px 3px rgba(20,50,45,0.05); display:flex; flex-direction:column; justify-content:center; }
   .wpr-state-card-feature { background:linear-gradient(165deg,var(--accent-pale),#ffffff 75%); border-color:var(--accent-light); box-shadow:0 4px 12px rgba(62,132,122,0.18); }
   .wpr-state-card-label { font-size:9px; text-transform:uppercase; letter-spacing:0.7px; color:var(--ink-faint); margin-bottom:5px; font-weight:700; }
   .wpr-state-card-feature .wpr-state-card-label { color:var(--accent-dark); }
@@ -213,6 +213,9 @@
   .wpr-ladder { padding:2px 16px 6px; }
   .wpr-ladder-row { display:grid; grid-template-columns:92px 1fr 62px; align-items:center; gap:10px; padding:4px 0; border-bottom:1px solid var(--rule-light); font-size:12px; }
   .wpr-ladder-row:last-child { border-bottom:0; }
+  /* Room for "A year ago  Midwest · EIA" on one line (it wrapped under a 92px
+     label and cost a row of height); phones keep the narrow column. */
+  @media (min-width:521px) { .wpr-ladder-row { grid-template-columns:172px 1fr 62px; } .wpr-ladder-label { white-space:nowrap; } }
   .wpr-ladder-label { color:var(--ink-mid); font-weight:500; }
   .wpr-ladder-c { white-space:nowrap; }
   /* One-city card (?city=) */
@@ -243,6 +246,7 @@
   .wpr-tr-kicker { font-size:10.5px; font-weight:700; letter-spacing:0.8px; text-transform:uppercase; color:var(--accent-dark); }
   .wpr-tr-title { font-family:'Playfair Display',Georgia,serif; font-size:21px; line-height:1.2; font-weight:700; color:var(--ink); margin:4px 0; letter-spacing:-0.2px; text-wrap:balance; }
   .wpr-tr-dek { font-size:13px; line-height:1.5; color:var(--ink-mid); margin:0 0 12px; }
+  .wpr-st-story .wpr-tr-dek { margin-bottom:6px; }
   .wpr-tr-tiles { display:grid; grid-template-columns:repeat(4,1fr); gap:8px; margin-bottom:12px; }
   .wpr-tr-tile { background:#fff; border:1px solid var(--rule-light); border-radius:var(--radius); padding:9px 10px; }
   .wpr-tr-tile-hero { background:var(--accent-pale); border-color:var(--accent-light); }
@@ -437,7 +441,7 @@
   </div>
 </noscript>
 <!-- Shared, unit-tested logic. Bump ?v= whenever its API changes (see the file's header). -->
-<script src="./widget-logic.js?v=18"></script>
+<script src="./widget-logic.js?v=19"></script>
 <script src="./wi-outline.js?v=1"></script>
 <script>
 (function() {
@@ -1805,7 +1809,7 @@
       <div class="wpr-map">
         <div class="wpr-tr-kicker">${fuelLabel(activeFuel)} · state average ${money2(avg)}</div>
         <h3 class="wpr-tr-title">Where ${FUEL_WORD[activeFuel] || 'gas'} costs more, and less, than the state average</h3>
-        <p class="wpr-tr-dek">${spreadPhrase(L.centsText(dear.price - cheap.price))} spread across the state: cheapest in <b>${esc(cheap.name)}</b> (${money2(cheap.price)}), priciest in <b>${esc(dear.name)}</b> (${money2(dear.price)}). City averages use the 20 stations nearest each city's center.</p>
+        <p class="wpr-tr-dek">${spreadPhrase(L.centsText(dear.price - cheap.price))} spread across the state: cheapest in <b>${esc(cheap.name)}</b> (${money2(cheap.price)}), priciest in <b>${esc(dear.name)}</b> (${money2(dear.price)}). City averages use the 20 stations nearest each city's center${(n => n ? `; the state average covers the ${Object.keys(data.metros).length - n} larger cities` : '')(Object.keys(data.metros).filter(c => L.LOCAL_ONLY.includes(c)).length)}.</p>
         <div class="wpr-map-grid">
           <div>
             <svg viewBox="0 0 ${VW} ${VH}" class="wpr-map-svg" role="group" aria-label="Map of Wisconsin metro ${fuelLabel(activeFuel).toLowerCase()} prices compared with the state average">${svg}</svg>

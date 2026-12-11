@@ -57,7 +57,7 @@
 </head>
 <body>
 <div class="social-card" id="card"><div class="sc-unavail">Loading…</div></div>
-<script src="./widget-logic.js?v=18"></script>
+<script src="./widget-logic.js?v=19"></script>
 <script>
 (function () {
   'use strict';
@@ -152,7 +152,7 @@
       + tile('Cheapest metro', ranked[0])
       + tile('Priciest metro', ranked[ranked.length - 1])
       + '</div></div>'
-      + '<div class="sc-foot"><span>Live prices for 22 Wisconsin cities: <b>wausaupilotandreview.com</b></span><span>Data: GasBuddy, WPR tracking</span></div>';
+      + '<div class="sc-foot"><span>Live prices for ' + Object.keys(data.metros).length + ' Wisconsin cities: <b>wausaupilotandreview.com</b></span><span>Data: GasBuddy, WPR tracking</span></div>';
     done();
   }
 

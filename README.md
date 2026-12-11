@@ -29,9 +29,13 @@ check the **Actions** tab on GitHub.
 
 The scraper pulls from the cloud — no proxies, no paid services beyond a free API key:
 
-1. **GasBuddy** — per-city station prices and names for 22 Wisconsin cities, via
+1. **GasBuddy** — per-city station prices and names for 28 Wisconsin cities, via
    GasBuddy's GraphQL API. Uses `curl_cffi` (Chrome impersonation) to fetch like a
    real browser, so no proxy is required.
+   Six smaller towns (Weston, Tomahawk, Medford, Minocqua, Shawano, Waupaca) were
+   added Dec. 11, 2026. They are listed and mapped like the rest but are not part
+   of the statewide average, which still covers the original 22 cities so its
+   trend stays comparable.
 2. **WPR's own daily record** of that GasBuddy average — the day, week and month
    changes. Nothing else has to be reachable for those.
 3. **EIA** (U.S. Energy Information Administration) — weekly Midwest fuel-price
@@ -205,7 +209,7 @@ headline, source line and WPR's name, ready to place in a story or post.
 
 **One city, for a local story.** Add `?city=` and the city's name to get a card for
 just that city: its price, its 30-day line, where it stands against the state, and
-its cheapest stations (measured Dec. 10, 2026). Any of the 22 cities works; use a
+its cheapest stations (measured Dec. 10, 2026). Any of the 28 cities works; use a
 dash for a space (`?city=stevens-point`), and add `&fuel=diesel` to open on diesel.
 
 ```html

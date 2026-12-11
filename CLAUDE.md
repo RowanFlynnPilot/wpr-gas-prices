@@ -125,7 +125,7 @@ Python scraper  ──▶  GitHub Actions cron  ──▶  static JSON in /docs
 | `.github/workflows/tests.yml` | CI: runs pytest on push/PR | Rarely |
 | `docs/index.html` | The widget UI, full 720px layout (reads the JSON) | Yes — design/colors |
 | `docs/index-compact.html` | Compact 360px widget variant for narrow embeds (same JSON) | Yes — keep in sync with index.html |
-| `docs/widget-logic.js` | Pure logic shared by both widgets (deltas, history ordering, station extremes, sorting, escaping, trend story, map bins) | Yes — with its tests; bump `?v=` in **all four** pages (index, compact, digest, social; now 18) |
+| `docs/widget-logic.js` | Pure logic shared by both widgets (deltas, history ordering, station extremes, sorting, escaping, trend story, map bins) | Yes — with its tests; bump `?v=` in **all four** pages (index, compact, digest, social; now 19) |
 | `docs/wi-outline.js` | Wisconsin outline path + projection constants for the Metro tab map | **Never by hand** — `scripts/build-wi-outline.py` generates it |
 | `scripts/build-wi-outline.py` | One-off: Natural Earth 1:10m states (lakes clipped) → projected, simplified `docs/wi-outline.js` | Rarely |
 | `tests/widget-logic.test.mjs` | Node tests for that file — evaluates the exact script the browser loads | Yes — when changing widget logic |
@@ -150,7 +150,17 @@ Python scraper  ──▶  GitHub Actions cron  ──▶  static JSON in /docs
 
 ## Key constants (top of `scrape_gas_prices.py`)
 
-- `CITIES` — 22 Wisconsin cities scraped (central/northern WI listed first for WPR's
+- `LOCAL_ONLY_CITIES` — Weston, Tomahawk, Medford, Minocqua, Shawano, Waupaca
+  (added 2026-12-11). Listed, mapped and given their own history, but **left out
+  of the statewide average**: it is a station-weighted pool of the cities scraped,
+  and six northern towns would have lifted it about 3 cents overnight, a jump that
+  never happened at the pump. Statewide low/high do include them. Must match
+  `L.LOCAL_ONLY` in widget-logic.js (a pytest checks); the Metro tab says the
+  average covers the 22 larger cities. New small towns go here too. Candidates
+  were probed first: a town is worth adding only when most of its 20 nearest
+  stations are its own (Abbotsford returned mostly Medford's and was dropped;
+  Weston's list is about half Wausau and Rothschild).
+- `CITIES` — 28 Wisconsin cities scraped (central/northern WI listed first for WPR's
   readership; the rest are the other major metros).
 - `PRIORITY_METROS` — `["Wausau", "Eau Claire", "Green Bay", "Appleton", "Madison", "Milwaukee"]`
   (ordering shown first in the widget).
@@ -196,7 +206,8 @@ Python scraper  ──▶  GitHub Actions cron  ──▶  static JSON in /docs
 - **Rate limiting is deliberate.** GasBuddy throttles to ~7 requests/min. The
   scraper runs cities in **batches of 7**: 60s wait before batch 1, 90s between
   batches, 5s between cities. Don't "optimize" these delays away — they're what make
-  a run succeed. (22 cities ⇒ 4 batches, ~8–10 min per run.)
+  a run succeed. (28 cities ⇒ 4 full batches, ~8–10 min per run; a 29th city adds
+  a fifth batch and 90 seconds.)
 - **A 429 is obeyed, not fought.** GasBuddy's Cloudflare sends `Retry-After`
   (observed 441s). `retry_after_seconds()` prefers that header over the old fixed
   8/16/24s backoff, which retried *inside* the ban window every time — each retry
@@ -402,6 +413,12 @@ Python scraper  ──▶  GitHub Actions cron  ──▶  static JSON in /docs
   measured 2026-12-10 for Wausau regular (8 stations): 984/906/877/856/856px at
   frame widths 288/343/468/600/720. Link previews of the page use `social.png`
   (`og:image`).
+- **Statewide tab height (trimmed 2026-12-11).** With the holiday line showing
+  (its tallest state) the tab is 921/915px at frame widths 600/720 and 949px at
+  521px, against the 960px embed. The trim: the ladder's "A year ago  Midwest ·
+  EIA" label sits on one line above 520px (it wrapped under a 92px column), the
+  three cards have 10px padding, and the story dek's bottom margin is 6px. Phones:
+  967/1090px at 343/288, inside the clamp.
 - **Holiday travel line.** `L.holidayLine()` returns a line only in the 14 days
   up to and including Memorial Day, July Fourth, Labor Day, Thanksgiving and
   Christmas: the countdown, a fill-up at Wisconsin's average for the active fuel,
@@ -411,7 +428,7 @@ Python scraper  ──▶  GitHub Actions cron  ──▶  static JSON in /docs
   (`buildHolidayLine()`, tank = the calculator's vehicle); the digest shows the
   `text` sentence and adds it to `digest.txt`. Not on the compact widget or the
   social card (no room). **Height:** with the line the Statewide tab is
-  954/950px at frame widths 600/720 (limit 960) and it must stay on ONE line at
+  921/915px at frame widths 600/720 (limit 960) and it must stay on ONE line at
   600px+ - the longest plausible wording measured 513px of 543 available. If the
   wording grows, re-measure; a wrap at 600px overflows the published embed.
 - **"Save chart" exports a PNG.** The Statewide 30-day line, the one-city line and

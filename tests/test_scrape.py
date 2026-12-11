@@ -278,6 +278,23 @@ def test_compute_statewide_weights_by_station_count():
     assert sw["high"]["regular"] == 4.1  # absolute max across cities
 
 
+def test_compute_statewide_leaves_local_only_towns_out_of_the_average():
+    """Adding small towns must not move the statewide series; their station
+    extremes still count."""
+    metros = {
+        "Wausau":   {"current_avg": {"regular": 3.00}, "low": {"regular": 2.9},
+                     "high": {"regular": 3.1}, "station_count": {"regular": 20}},
+        "Minocqua": {"current_avg": {"regular": 3.40}, "low": {"regular": 3.2},
+                     "high": {"regular": 3.6}, "station_count": {"regular": 20}},
+    }
+    assert "Minocqua" in s.LOCAL_ONLY_CITIES
+    sw = s.compute_statewide(metros)
+    assert sw["current_avg"]["regular"] == 3.00
+    assert sw["low"]["regular"] == 2.9
+    assert sw["high"]["regular"] == 3.6
+    assert s.LOCAL_ONLY_CITIES <= set(s.CITIES)
+
+
 def test_compute_statewide_defaults_weight_when_count_missing():
     metros = {
         "A": _city(4.0),  # no station_count -> weight defaults to 1
@@ -1122,6 +1139,14 @@ def test_every_city_has_a_center_matching_the_map():
               re.findall(r"'([^']+)': \[([-\d.]+), ([-\d.]+)\]", block)}
     assert set(s.CITY_CENTERS) == set(s.CITIES)
     assert coords == s.CITY_CENTERS
+
+
+def test_local_only_towns_match_the_widget():
+    import re
+    from pathlib import Path
+    js = (Path(__file__).parent.parent / "docs" / "widget-logic.js").read_text(encoding="utf-8")
+    listed = re.search(r"const LOCAL_ONLY = \[([^\]]+)\]", js).group(1)
+    assert set(re.findall(r"'([^']+)'", listed)) == set(s.LOCAL_ONLY_CITIES)
 
 
 def test_history_days_record_their_method(tmp_path):

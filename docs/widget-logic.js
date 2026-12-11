@@ -386,13 +386,16 @@
   }
 
   // ── Metro map ──
-  // City coordinates for the 22 scraped metros (CITIES in scrape_gas_prices.py).
+  // City coordinates for the scraped cities (CITIES in scrape_gas_prices.py).
   // The data contract test fails if the scraper gains a city that isn't here.
   const CITY_COORDS = {
     'Wausau': [44.959, -89.630], 'Stevens Point': [44.524, -89.574],
     'Wisconsin Rapids': [44.384, -89.817], 'Marshfield': [44.669, -90.172],
     'Rhinelander': [45.637, -89.412], 'Merrill': [45.180, -89.683],
     'Mosinee': [44.793, -89.703], 'Antigo': [45.140, -89.152],
+    'Weston': [44.891, -89.548], 'Tomahawk': [45.471, -89.730],
+    'Medford': [45.139, -90.340], 'Minocqua': [45.871, -89.711],
+    'Shawano': [44.782, -88.609], 'Waupaca': [44.358, -89.086],
     'Eau Claire': [44.811, -91.498], 'Green Bay': [44.519, -88.020],
     'Appleton': [44.262, -88.415], 'Madison': [43.073, -89.401],
     'Milwaukee': [43.039, -87.906], 'La Crosse': [43.801, -91.240],
@@ -401,6 +404,10 @@
     'Racine': [42.726, -87.783], 'Sheboygan': [43.751, -87.714],
     'Superior': [46.721, -92.104], 'Waukesha': [43.012, -88.232],
   };
+  // Towns listed and mapped but left out of the statewide average (must match
+  // LOCAL_ONLY_CITIES in scrape_gas_prices.py; a pytest checks). The Metro tab
+  // says how many cities the average covers.
+  const LOCAL_ONLY = ['Weston', 'Tomahawk', 'Medford', 'Minocqua', 'Shawano', 'Waupaca'];
   // The towns ringed as "Central Wisconsin" on the map — WPR's home region.
   const CENTRAL_WI = ['Wausau', 'Mosinee', 'Merrill', 'Stevens Point', 'Wisconsin Rapids', 'Marshfield', 'Antigo'];
 
@@ -723,6 +730,6 @@
     delta, freshness, extremeStations, sortMetroNames, mapsUrl,
     isoTime, seasonOf, seasonLabel, heatingSummary, seasonPoints, fillCost,
     shortDate, centsText, valueAt, readingAtOrBefore, trendStory, statewideStory, matchCity, cityStanding, changeLadder, chartFileName, holidayLine, EIA_KEEP_DAYS, midwestYear, regionCompare, mapFrames, VEHICLES, fillUp, NOTE_MAX, validNote, notesInWindow, HEATING_TANKS, sameWeekLastSeason, heatingStory, gapShare, gapContext, sharpestWeek, lastMoveAsBig,
-    CITY_COORDS, CENTRAL_WI, projectWI, PRICE_BINS, priceBin, rankMetros, centralShare,
+    CITY_COORDS, CENTRAL_WI, LOCAL_ONLY, projectWI, PRICE_BINS, priceBin, rankMetros, centralShare,
   };
 })();

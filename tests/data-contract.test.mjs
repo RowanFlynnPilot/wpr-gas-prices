@@ -39,7 +39,9 @@ test('gas_prices.json: top-level shape the widgets read on every render', () => 
 
 test('gas_prices.json: every metro carries what the Metro tab and cards need', () => {
   const names = Object.keys(data.metros);
-  assert.equal(names.length, 22, 'all 22 cities present (fresh or carried forward)');
+  // 22 until 2026-12-11, 28 once the six added towns have been scraped once.
+  assert.ok(names.length >= 22, 'every long-standing city present (fresh or carried forward)');
+  for (const n of names) assert.ok(L.CITY_COORDS[n], `${n}: has map coordinates`);
   for (const [name, m] of Object.entries(data.metros)) {
     assert.ok(isPrice(m.current_avg?.regular), `${name}: current_avg.regular`);
     assert.ok(isPrice(m.low?.regular) && isPrice(m.high?.regular), `${name}: low/high.regular`);
@@ -62,7 +64,7 @@ test('widget logic produces sensible output from the real file', () => {
     assert.ok(low.city in data.metros && high.city in data.metros, `${fuel}: extreme cities are real metros`);
     assert.ok(low.price <= high.price);
   }
-  assert.equal(L.sortMetroNames(data.metros, data.priority_metros, 'regular', 'cheapest').length, 22);
+  assert.equal(L.sortMetroNames(data.metros, data.priority_metros, 'regular', 'cheapest').length, Object.keys(data.metros).length);
   assert.equal(L.sortMetroNames(data.metros, data.priority_metros, 'regular', 'featured')[0], 'Wausau');
   const fresh = L.freshness(data.scraped_at, data.price_date, Date.now());
   assert.match(fresh.text, /^Updated /);

@@ -35,6 +35,13 @@ CITIES = {
     "Merrill":          "Merrill, WI",
     "Mosinee":          "Mosinee, WI",
     "Antigo":           "Antigo, WI",
+    # Added 2026-12-11 (see LOCAL_ONLY_CITIES): listed and mapped, not averaged
+    "Weston":           "Weston, WI",
+    "Tomahawk":         "Tomahawk, WI",
+    "Medford":          "Medford, WI",
+    "Minocqua":         "Minocqua, WI",
+    "Shawano":          "Shawano, WI",
+    "Waupaca":          "Waupaca, WI",
     # Other major Wisconsin metros
     "Eau Claire":  "Eau Claire, WI",
     "Green Bay":   "Green Bay, WI",
@@ -63,6 +70,9 @@ CITY_CENTERS = {
     "Wisconsin Rapids": (44.384, -89.817), "Marshfield": (44.669, -90.172),
     "Rhinelander": (45.637, -89.412), "Merrill": (45.180, -89.683),
     "Mosinee": (44.793, -89.703), "Antigo": (45.140, -89.152),
+    "Weston": (44.891, -89.548), "Tomahawk": (45.471, -89.730),
+    "Medford": (45.139, -90.340), "Minocqua": (45.871, -89.711),
+    "Shawano": (44.782, -88.609), "Waupaca": (44.358, -89.086),
     "Eau Claire": (44.811, -91.498), "Green Bay": (44.519, -88.020),
     "Appleton": (44.262, -88.415), "Madison": (43.073, -89.401),
     "Milwaukee": (43.039, -87.906), "La Crosse": (43.801, -91.240),
@@ -71,6 +81,16 @@ CITY_CENTERS = {
     "Racine": (42.726, -87.783), "Sheboygan": (43.751, -87.714),
     "Superior": (46.721, -92.104), "Waukesha": (43.012, -88.232),
 }
+
+# Towns that are listed, mapped and get their own history, but stay OUT of the
+# statewide average. The average is a station-count-weighted pool of the cities
+# scraped, so adding six northern towns (about 80 stations, priced above the
+# state figure) would have lifted it by roughly 3 cents overnight: a jump that
+# never happened at the pump, in the series every trend claim is built on.
+# Statewide low/high (station extremes, not a time series) do include them.
+# Add future small towns here too; to change what the average covers, bump
+# PRICE_METHOD so nothing compares across the change.
+LOCAL_ONLY_CITIES = frozenset({"Weston", "Tomahawk", "Medford", "Minocqua", "Shawano", "Waupaca"})
 
 # How metro prices are sampled. Recorded on gas_prices.json and on every history
 # day, so comparisons never span a change of method (a jump that never happened
@@ -432,20 +452,22 @@ def compute_statewide(metros: dict) -> dict:
     current_avg is weighted by station count, so a city's influence scales with how
     many stations it contributes — this equals the pooled mean of every station's
     price (a market-weighted figure), rather than treating each city equally.
-    low/high stay as the absolute min/max across cities.
+    LOCAL_ONLY_CITIES are left out of the average (see that constant).
+    low/high stay as the absolute min/max across every city.
     """
     sw: dict = {"current_avg": {}, "low": {}, "high": {}}
     for fuel_key in ["regular", "mid_grade", "premium", "diesel"]:
         weighted_sum = 0.0
         weight = 0
         lows, highs = [], []
-        for m in metros.values():
+        for name, m in metros.items():
             avg = m.get("current_avg", {}).get(fuel_key)
             if avg is None:
                 continue
-            count = m.get("station_count", {}).get(fuel_key) or 1
-            weighted_sum += avg * count
-            weight += count
+            if name not in LOCAL_ONLY_CITIES:
+                count = m.get("station_count", {}).get(fuel_key) or 1
+                weighted_sum += avg * count
+                weight += count
             if fuel_key in m.get("low", {}):
                 lows.append(m["low"][fuel_key])
             if fuel_key in m.get("high", {}):
