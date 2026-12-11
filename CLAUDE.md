@@ -125,7 +125,7 @@ Python scraper  ──▶  GitHub Actions cron  ──▶  static JSON in /docs
 | `.github/workflows/tests.yml` | CI: runs pytest on push/PR | Rarely |
 | `docs/index.html` | The widget UI, full 720px layout (reads the JSON) | Yes — design/colors |
 | `docs/index-compact.html` | Compact 360px widget variant for narrow embeds (same JSON) | Yes — keep in sync with index.html |
-| `docs/widget-logic.js` | Pure logic shared by both widgets (deltas, history ordering, station extremes, sorting, escaping, trend story, map bins) | Yes — with its tests; bump `?v=` in **all four** pages (index, compact, digest, social; now 19) |
+| `docs/widget-logic.js` | Pure logic shared by both widgets (deltas, history ordering, station extremes, sorting, escaping, trend story, map bins) | Yes — with its tests; bump `?v=` in **all four** pages (index, compact, digest, social; now 20) |
 | `docs/wi-outline.js` | Wisconsin outline path + projection constants for the Metro tab map | **Never by hand** — `scripts/build-wi-outline.py` generates it |
 | `scripts/build-wi-outline.py` | One-off: Natural Earth 1:10m states (lakes clipped) → projected, simplified `docs/wi-outline.js` | Rarely |
 | `tests/widget-logic.test.mjs` | Node tests for that file — evaluates the exact script the browser loads | Yes — when changing widget logic |
@@ -419,6 +419,21 @@ Python scraper  ──▶  GitHub Actions cron  ──▶  static JSON in /docs
   EIA" label sits on one line above 520px (it wrapped under a 92px column), the
   three cards have 10px padding, and the story dek's bottom margin is 6px. Phones:
   967/1090px at 343/288, inside the clamp.
+- **Where prices are heading (from 2026-12-11).** `fetch_eia_context()` adds
+  `eia_context.json["wholesale"]`: EIA's daily Gulf Coast spot price for gasoline
+  and diesel with the price a week earlier (`spot_week_change()`, nearest trading
+  day within 3 days; one request for both series; carried forward on failure).
+  `L.wholesaleOutlook()` returns a line only when the week's move is 5 cents or
+  more and the price is no more than 10 days behind `price_date`. Measured over
+  five years: after such a move the Midwest pump average moved the same way the
+  next week 132 times in 189 (gasoline) and 145 in 201 (diesel) - the "about 7
+  times in 10" in the text; re-measure before changing that wording, and never
+  state a forecast amount (pass-through is only about 30 percent in a week). EIA
+  has no Chicago series, so it is the Gulf Coast price and says so. Shown as a
+  chip beside "Past week" on the Statewide tab (no height), in place of crude oil
+  on the Trends hint line (which then wraps one line more: 963/905/867/790/752px
+  at frame widths 288/343/468/600/720, inside that tab's embed clamp), and as a
+  sentence on the digest and in `digest.txt`. Not on the compact widget or social card.
 - **Holiday travel line.** `L.holidayLine()` returns a line only in the 14 days
   up to and including Memorial Day, July Fourth, Labor Day, Thanksgiving and
   Christmas: the countdown, a fill-up at Wisconsin's average for the active fuel,

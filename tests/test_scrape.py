@@ -371,6 +371,44 @@ def test_weekly_benchmark_pairs_the_latest_week_with_the_same_week_last_year():
     assert s.weekly_benchmark([{"date": "bad", "price": 1}, {"price": 2}]) is None
 
 
+def test_spot_week_change_pairs_the_latest_day_with_a_week_before():
+    rows = [{"period": d, "value": v} for d, v in [
+        ("2026-11-30", "2.433"), ("2026-12-01", "2.532"), ("2026-12-02", "2.564"),
+        ("2026-12-03", "2.495"), ("2026-12-04", "2.443"), ("2026-12-07", "2.416"), ("2026-12-08", "2.479")]]
+    assert s.spot_week_change(rows) == {"price": 2.479, "as_of": "2026-12-08",
+                                        "week_ago": 2.532, "week_ago_as_of": "2026-12-01"}
+    # A week back falls on a holiday or weekend: the nearest trading day stands in
+    # (the earlier one when two are equally near).
+    assert s.spot_week_change([r for r in rows if r["period"] != "2026-12-01"])["week_ago_as_of"] == "2026-11-30"
+    # Nothing within three days of a week back: no comparison, not a wrong one.
+    assert s.spot_week_change(rows[-2:]) is None
+    assert s.spot_week_change([]) is None and s.spot_week_change(None) is None
+    assert s.spot_week_change([{"period": "bad", "value": 1}, {"value": 2}, {"period": "2026-12-08", "value": None}]) is None
+
+
+def test_eia_context_holds_wholesale_prices(tmp_path, monkeypatch):
+    monkeypatch.setenv("EIA_API_KEY", "x")
+    monkeypatch.setattr(s.time, "sleep", lambda n: None)
+    def fake_get(url, params=None, timeout=None):
+        if "frequency=daily" not in url:
+            return _EiaResp({"response": {"data": []}})
+        rows = []
+        for code, now, then in ((s.WHOLESALE_SERIES["gasoline"], 2.48, 2.53), (s.WHOLESALE_SERIES["diesel"], 3.22, 3.74)):
+            rows += [{"period": "2026-12-08", "series": code, "value": now}, {"period": "2026-12-01", "series": code, "value": then}]
+        return _EiaResp({"response": {"data": rows}})
+    monkeypatch.setattr(s.requests, "get", fake_get)
+    s.fetch_eia_context(str(tmp_path))
+    out = json.loads((tmp_path / "eia_context.json").read_text(encoding="utf-8"))
+    assert out["wholesale"]["gasoline"] == {"price": 2.48, "as_of": "2026-12-08", "week_ago": 2.53, "week_ago_as_of": "2026-12-01"}
+    assert out["wholesale"]["diesel"]["week_ago"] == 3.74
+    # A later run where the request fails keeps these values.
+    def failing(url, params=None, timeout=None):
+        raise s.requests.exceptions.ReadTimeout("read timed out")
+    monkeypatch.setattr(s.requests, "get", failing)
+    s.fetch_eia_context(str(tmp_path))
+    assert json.loads((tmp_path / "eia_context.json").read_text(encoding="utf-8"))["wholesale"] == out["wholesale"]
+
+
 def test_eia_context_holds_midwest_and_national_for_every_fuel(tmp_path, monkeypatch):
     monkeypatch.setenv("EIA_API_KEY", "x")
     monkeypatch.setattr(s.time, "sleep", lambda n: None)

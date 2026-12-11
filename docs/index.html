@@ -441,7 +441,7 @@
   </div>
 </noscript>
 <!-- Shared, unit-tested logic. Bump ?v= whenever its API changes (see the file's header). -->
-<script src="./widget-logic.js?v=19"></script>
+<script src="./widget-logic.js?v=20"></script>
 <script src="./wi-outline.js?v=1"></script>
 <script>
 (function() {
@@ -1205,12 +1205,14 @@
     const series = statewideSeries(activeFuel);
     const story = L.statewideStory(sameMethod(series), activeFuel);
     const colW = frameW() - 2 * padX();
+    // Where prices are heading: last week's wholesale move, as a chip (no height).
+    const outlook = L.wholesaleOutlook(contextData, activeFuel, data.price_date);
     const chips = story ? [
       story.c7 != null ? ['Past week', story.c7] : null,
       story.c30 != null ? ['Past month', story.c30] : null,
     ].filter(Boolean).map(([label, c]) =>
       `<span class="wpr-st-chip"><b>${label}</b> <span class="${c > 0 ? 'up' : c < 0 ? 'down' : 'flat'}-color">${c === 0 ? 'even' : `${c > 0 ? '+' : '−'}${L.centsText(c / 100)}`}</span></span>`
-    ).join('') : '';
+    ).join('') + (outlook ? `<span class="wpr-st-chip" title="${esc(outlook.text)}"><b>Wholesale, past week</b> <span class="${outlook.c > 0 ? 'up' : 'down'}-color">${outlook.c > 0 ? '+' : '−'}${L.centsText(outlook.c / 100)}</span></span>` : '') : '';
     // The header and the chart's end label already give today's price; the dek
     // keeps only the "highest since …" clause.
     const dekText = story && story.extreme ? story.dek.replace(/^\$[\d.]+ a gallon today, /, '').replace(/^./, c => c.toUpperCase()) : '';
@@ -1618,6 +1620,8 @@
         ${sharp ? `<span><i class="wpr-tr-sw wpr-tr-sw-surge ${sharp.change > 0 ? 'up' : 'down'}"></i>Sharpest week</span>` : ''}
       </div>` : `<div class="wpr-tr-legend"><span>U.S. EIA weekly Midwest benchmark</span></div>`;
 
+    // Where prices are heading takes the crude-oil slot on this line when there is a move to report.
+    const trOutlook = L.wholesaleOutlook(contextData, activeFuel, data.price_date);
     return `${controls}
       <div class="wpr-tr">
         <div class="wpr-tr-kickrow"><div class="wpr-tr-kicker">${fuelLabel(activeFuel)} · ${rangeLabel}</div>${dlButton('trends', {
@@ -1630,7 +1634,7 @@
         ${fresh ? '' : `<div class="wpr-tr-tiles">${tileHtml}</div>`}
         ${legend}
         ${svg}
-        <div class="wpr-tr-hint">${contextData?.wti != null ? `Crude oil (WTI): $${contextData.wti.toFixed(2)} a barrel${contextData.wti_as_of ? `, ${L.shortDate(L.isoTime(contextData.wti_as_of))}` : ''} · ` : ''}Hover or tap the chart to read any day.</div>
+        <div class="wpr-tr-hint">${(o => o ? `<span title="${esc(o.text)}">${esc(o.short)}</span> · ` : '')(trOutlook)}${contextData?.wti != null && !trOutlook ? `Crude oil (WTI): $${contextData.wti.toFixed(2)} a barrel${contextData.wti_as_of ? `, ${L.shortDate(L.isoTime(contextData.wti_as_of))}` : ''} · ` : ''}Hover or tap the chart to read any day.</div>
         ${noteKey}
       </div>`;
   }

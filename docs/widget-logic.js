@@ -556,6 +556,32 @@
     return { price, gap, rank, total: all.length, where };
   }
 
+  // ── Where prices are heading: last week's wholesale move ──
+  // eia_context.json["wholesale"] holds EIA's daily Gulf Coast spot price for
+  // gasoline and diesel and the price a week earlier. A move of 5 cents or more
+  // is worth telling readers about: measured over five years (2026-12-11), the
+  // Midwest pump average moved the same way the following week about 7 times in
+  // 10, for both fuels. Mid-grade and premium follow gasoline. Null when the
+  // move is smaller or the price is more than WHOLESALE_KEEP_DAYS older than
+  // today's station prices (EIA publishes it a few days late).
+  const WHOLESALE_MIN_CENTS = 5, WHOLESALE_KEEP_DAYS = 10;
+  function wholesaleOutlook(context, fuel, todayKey) {
+    const kind = fuel === 'diesel' ? 'diesel' : 'gasoline';
+    const w = context?.wholesale?.[kind];
+    if (!w || typeof w.price !== 'number' || typeof w.week_ago !== 'number') return null;
+    const age = eiaAge(w.as_of, todayKey);
+    if (age == null || age > WHOLESALE_KEEP_DAYS) return null;
+    const c = Math.round(w.price * 100) - Math.round(w.week_ago * 100);
+    if (Math.abs(c) < WHOLESALE_MIN_CENTS) return null;
+    const amount = centsText(c / 100), to = shortDate(isoTime(w.as_of));
+    return {
+      c, kind, asOf: w.as_of,
+      short: `Wholesale ${kind} ${c > 0 ? 'rose' : 'fell'} ${amount} in the week to ${to}; pump prices usually follow`,
+      text: `Wholesale ${kind} on the Gulf Coast ${c > 0 ? 'rose' : 'fell'} ${amount} a gallon in the week to ${to}, according to the EIA. ` +
+        'Over the past five years, Midwest pump prices moved the same way the following week about 7 times in 10.',
+    };
+  }
+
   // ── Holiday travel line ──
   // In the two weeks before a driving holiday: how far off it is, what a tank
   // costs at today's Wisconsin average, and how Midwest prices compare with a
@@ -729,7 +755,7 @@
     FUELS, esc, historyKeyTime, sortedHistoryKeys, previousReading, comparisonLabel, methodOf, methodSince,
     delta, freshness, extremeStations, sortMetroNames, mapsUrl,
     isoTime, seasonOf, seasonLabel, heatingSummary, seasonPoints, fillCost,
-    shortDate, centsText, valueAt, readingAtOrBefore, trendStory, statewideStory, matchCity, cityStanding, changeLadder, chartFileName, holidayLine, EIA_KEEP_DAYS, midwestYear, regionCompare, mapFrames, VEHICLES, fillUp, NOTE_MAX, validNote, notesInWindow, HEATING_TANKS, sameWeekLastSeason, heatingStory, gapShare, gapContext, sharpestWeek, lastMoveAsBig,
+    shortDate, centsText, valueAt, readingAtOrBefore, trendStory, statewideStory, matchCity, cityStanding, changeLadder, chartFileName, holidayLine, wholesaleOutlook, EIA_KEEP_DAYS, midwestYear, regionCompare, mapFrames, VEHICLES, fillUp, NOTE_MAX, validNote, notesInWindow, HEATING_TANKS, sameWeekLastSeason, heatingStory, gapShare, gapContext, sharpestWeek, lastMoveAsBig,
     CITY_COORDS, CENTRAL_WI, LOCAL_ONLY, projectWI, PRICE_BINS, priceBin, rankMetros, centralShare,
   };
 })();

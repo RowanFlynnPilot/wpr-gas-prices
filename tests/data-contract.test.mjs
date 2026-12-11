@@ -113,6 +113,12 @@ test('eia_weekly.json + eia_context.json: the Trends chart and context strip', (
     assert.ok(isPrice(mw.year_ago) && ISO_DAY.test(mw.year_ago_as_of), `eia_context.midwest.${fuel} year ago`);
   }
   assert.ok(typeof ctx.wti === 'number' && ctx.wti > 10 && ctx.wti < 300 && ISO_DAY.test(ctx.wti_as_of), 'WTI + date');
+  // Wholesale prices arrive with the first run after 2026-12-11; when present they must be usable.
+  for (const [kind, w] of Object.entries(ctx.wholesale || {})) {
+    assert.ok(['gasoline', 'diesel'].includes(kind), `wholesale kind ${kind}`);
+    assert.ok(w.price > 0.5 && w.price < 10 && w.week_ago > 0.5 && w.week_ago < 10, `wholesale ${kind} prices`);
+    assert.ok(ISO_DAY.test(w.as_of) && ISO_DAY.test(w.week_ago_as_of), `wholesale ${kind} dates`);
+  }
 });
 
 test('eia_heating.json: the Home Heating tab and digest line', () => {

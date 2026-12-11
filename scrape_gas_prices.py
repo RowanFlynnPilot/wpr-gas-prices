@@ -782,6 +782,40 @@ def weekly_benchmark(entries: list | None) -> dict | None:
     return out
 
 
+# Wholesale (spot) prices: EIA's daily Gulf Coast series, the nearest thing to a
+# leading indicator it publishes. Measured 2026-12-11 over five years of data: a
+# weekly wholesale move of 5 cents or more was followed by the Midwest retail
+# average moving the same way the next week 132 times in 189 for gasoline and
+# 145 in 201 for diesel (about 7 in 10). EIA has no Chicago series.
+WHOLESALE_SERIES = {"gasoline": "EER_EPMRU_PF4_RGC_DPG", "diesel": "EER_EPD2DXL0_PF4_RGC_DPG"}
+WHOLESALE_WEEK_SLACK_DAYS = 3
+
+
+def spot_week_change(rows: list) -> dict | None:
+    """Latest daily spot price and the price a week before it. Pure.
+
+    {"price", "as_of", "week_ago", "week_ago_as_of"}; markets close on weekends
+    and holidays, so "a week before" is the trading day nearest seven days back,
+    within WHOLESALE_WEEK_SLACK_DAYS. None when either end is missing.
+    """
+    pts = []
+    for r in rows or []:
+        try:
+            pts.append((date.fromisoformat(r["period"]), float(r["value"])))
+        except (KeyError, TypeError, ValueError):
+            continue
+    if not pts:
+        return None
+    pts.sort()
+    last_day, last_price = pts[-1]
+    target = last_day - timedelta(days=7)
+    day, price = min(pts, key=lambda p: abs((p[0] - target).days))
+    if abs((day - target).days) > WHOLESALE_WEEK_SLACK_DAYS:
+        return None
+    return {"price": round(last_price, 3), "as_of": last_day.isoformat(),
+            "week_ago": round(price, 3), "week_ago_as_of": day.isoformat()}
+
+
 def load_midwest(out_dir: str) -> dict:
     """The Midwest block of the published eia_context.json ({} if there is none)."""
     return (load_json_file(os.path.join(out_dir, "eia_context.json")) or {}).get("midwest") or {}
@@ -795,6 +829,8 @@ def fetch_eia_context(out_dir: str) -> None:
                 just written — no extra request)
       national  per fuel, the latest weekly U.S. average
       wti       WTI crude spot
+      wholesale gasoline and diesel spot prices on the Gulf Coast, with the
+                price a week earlier (the "where prices are heading" line)
 
     Each part is independent: one that fails keeps its previous values.
     """
@@ -840,9 +876,23 @@ def fetch_eia_context(out_dir: str) -> None:
     except Exception:
         log.exception("EIA WTI fetch failed")
 
+    # Wholesale gasoline and diesel, daily, both series in one request
+    try:
+        url = ("https://api.eia.gov/v2/petroleum/pri/spt/data/"
+               f"?api_key={api_key}&frequency=daily&data[0]=value"
+               + "".join(f"&facets[series][]={code}" for code in WHOLESALE_SERIES.values())
+               + "&sort[0][column]=period&sort[0][direction]=desc&length=40")
+        rows = eia_get(url).get("response", {}).get("data", [])
+        wholesale = {name: w for name, code in WHOLESALE_SERIES.items()
+                     if (w := spot_week_change([r for r in rows if r.get("series") == code]))}
+        if wholesale:
+            context["wholesale"] = wholesale
+    except Exception:
+        log.exception("EIA wholesale fetch failed")
+
     ctx_path = os.path.join(out_dir, "eia_context.json")
     carried = carry_forward_series(context, load_json_file(ctx_path),
-                                   ["midwest", "national", "wti", "wti_as_of"])
+                                   ["midwest", "national", "wti", "wti_as_of", "wholesale"])
     if carried:
         log.warning("  EIA context: kept previous values for %s", ", ".join(carried))
     if context:

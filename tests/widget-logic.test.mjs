@@ -526,3 +526,30 @@ test('holidayLine: appears in the two weeks before a driving holiday, and only t
   // No price, no line.
   assert.equal(at('12/11/26', { price: null }), null);
 });
+
+test('wholesaleOutlook: last week\'s wholesale move, when it is big and recent enough to matter', () => {
+  const context = { wholesale: {
+    gasoline: { price: 2.479, as_of: '2026-12-08', week_ago: 2.532, week_ago_as_of: '2026-12-01' },
+    diesel: { price: 3.217, as_of: '2026-12-08', week_ago: 3.737, week_ago_as_of: '2026-12-01' } } };
+  const gas = L.wholesaleOutlook(context, 'regular', '12/11/26');
+  assert.equal(gas.c, -5);
+  assert.equal(gas.short, 'Wholesale gasoline fell 5¢ in the week to Dec 8; pump prices usually follow');
+  assert.equal(gas.text, 'Wholesale gasoline on the Gulf Coast fell 5¢ a gallon in the week to Dec 8, according to the EIA. ' +
+    'Over the past five years, Midwest pump prices moved the same way the following week about 7 times in 10.');
+  // Premium and mid-grade follow gasoline; diesel has its own series.
+  assert.equal(L.wholesaleOutlook(context, 'premium', '12/11/26').c, -5);
+  const diesel = L.wholesaleOutlook(context, 'diesel', '12/11/26');
+  assert.equal(diesel.c, -52);
+  assert.match(diesel.short, /^Wholesale diesel fell 52¢ /);
+  // A rise reads as one.
+  const up = L.wholesaleOutlook({ wholesale: { gasoline: { price: 2.70, as_of: '2026-12-08', week_ago: 2.50 } } }, 'regular', '12/11/26');
+  assert.match(up.short, /^Wholesale gasoline rose 20¢ /);
+  // Under 5 cents is noise: say nothing.
+  assert.equal(L.wholesaleOutlook({ wholesale: { gasoline: { price: 2.50, as_of: '2026-12-08', week_ago: 2.54 } } }, 'regular', '12/11/26'), null);
+  // An old figure is not a forecast: more than ten days behind today's prices, nothing.
+  assert.equal(L.wholesaleOutlook(context, 'regular', '12/19/26'), null);
+  assert.ok(L.wholesaleOutlook(context, 'regular', '12/18/26'));
+  // Missing data, missing week-ago price: nothing.
+  assert.equal(L.wholesaleOutlook({}, 'regular', '12/11/26'), null);
+  assert.equal(L.wholesaleOutlook({ wholesale: { gasoline: { price: 2.5, as_of: '2026-12-08' } } }, 'regular', '12/11/26'), null);
+});
