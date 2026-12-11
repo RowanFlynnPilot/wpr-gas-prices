@@ -438,3 +438,27 @@ test('changeLadder: WPR tracking first, AAA only while current, a stale year dat
   assert.equal(L.aaaAge({ as_of: '12/04/26' }, '12/10/26'), 6);
   assert.equal(L.aaaAge({}, '12/10/26'), null);
 });
+
+test('single-city view: matchCity, cityStanding and a city-named story', () => {
+  const metros = {
+    Wausau: city(3.13, 3.10, 3.19), 'Stevens Point': city(3.02, 2.99, 3.09),
+    Sheboygan: city(2.92, 2.83, 3.05), Milwaukee: city(3.40, 3.19, 3.79), Antigo: { current_avg: {} },
+  };
+  assert.equal(L.matchCity(metros, 'wausau'), 'Wausau');
+  assert.equal(L.matchCity(metros, 'Stevens-Point'), 'Stevens Point');
+  assert.equal(L.matchCity(metros, 'stevens_point'), 'Stevens Point');
+  assert.equal(L.matchCity(metros, 'Chicago'), null);
+  assert.equal(L.matchCity(metros, ''), null);
+  assert.equal(L.matchCity(metros, '<script>'), null);
+
+  assert.deepEqual(plain(L.cityStanding(metros, 3.08, 'Wausau', 'regular')),
+    { price: 3.13, gap: 5, rank: 3, total: 4, where: '5¢ above the state average' });
+  assert.equal(L.cityStanding(metros, 3.08, 'Sheboygan', 'regular').where, '16¢ below the state average');
+  assert.equal(L.cityStanding(metros, 2.92, 'Sheboygan', 'regular').where, 'level with the state average');
+  assert.equal(L.cityStanding(metros, 3.08, 'Antigo', 'regular'), null);     // no price for the fuel
+  assert.equal(L.cityStanding(metros, null, 'Wausau', 'regular').where, '');
+
+  const series = ser('2026-12-01', [3.25, 3.24, 3.22, 3.21, 3.2, 3.19, 3.17, 3.15, 3.14, 3.13]);
+  assert.equal(L.statewideStory(series, 'regular', 'Wausau').headline, 'Wausau regular gas is down 9¢ in a week');
+  assert.match(L.statewideStory(series, 'regular').headline, /^Wisconsin regular gas/);
+});

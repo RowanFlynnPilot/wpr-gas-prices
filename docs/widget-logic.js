@@ -528,6 +528,27 @@
   // `series` is WPR's daily statewide reading for one fuel, [{ t: ms, price }]
   // sorted ascending: the same source as the header price and the 30-day chart
   // under the headline, so the three can't disagree.
+  // ── Single-city view (?city=Wausau) ──
+  // Which metro a ?city= value names: case-insensitive, with "-" or "_" for the
+  // spaces ("stevens-point"). null for anything that isn't a scraped city.
+  function matchCity(metros, value) {
+    const want = String(value || '').toLowerCase().replace(/[-_+]/g, ' ').trim();
+    return want ? (Object.keys(metros || {}).find(n => n.toLowerCase() === want) || null) : null;
+  }
+  // Where one city stands today: its average, the gap to the state average in
+  // cents, and its rank among the metros with a price (1 = cheapest; ties share
+  // the better rank). null when the city has no price for this fuel.
+  function cityStanding(metros, stateAvg, city, fuel) {
+    const price = metros?.[city]?.current_avg?.[fuel];
+    if (typeof price !== 'number') return null;
+    const all = Object.keys(metros).map(n => metros[n]?.current_avg?.[fuel]).filter(v => typeof v === 'number');
+    const rank = all.filter(v => v < price - 0.0005).length + 1;
+    const gap = typeof stateAvg === 'number' ? Math.round((price - stateAvg) * 100) : null;
+    const where = gap == null ? '' : gap === 0 ? 'level with the state average'
+      : `${centsText(gap / 100)} ${gap > 0 ? 'above' : 'below'} the state average`;
+    return { price, gap, rank, total: all.length, where };
+  }
+
   // ── "Change since…" rows (Statewide tab, newsletter card) ──
   // Yesterday, a week and a month come from WPR's own daily series (the header's
   // figure, same sampling method), so they survive AAA being unreachable. AAA
@@ -573,7 +594,9 @@
     const d = new Date(t);
     return lastT - t > 300 * MS_DAY ? `${MONTHS[d.getUTCMonth()]} ${d.getUTCDate()}, ${d.getUTCFullYear()}` : shortDate(t);
   }
-  function statewideStory(series, fuel) {
+  // `place` names whose series it is: the state by default, or one city for the
+  // single-city view (?city=Wausau).
+  function statewideStory(series, fuel, place = 'Wisconsin') {
     if (!Array.isArray(series) || series.length < 1) return null;
     const last = series[series.length - 1];
     // A comparison only counts when the reading really is about that far back.
@@ -599,7 +622,7 @@
       if (!since && last.t - first.t >= 30 * MS_DAY) { extreme = { kind, since: null }; break; }
     }
 
-    const subject = `Wisconsin ${FUEL_PHRASE[fuel] || fuel}`;
+    const subject = `${place} ${FUEL_PHRASE[fuel] || fuel}`;
     const move = (c, period) => `${subject} is ${c > 0 ? 'up' : 'down'} ${centsText(c / 100)} ${period}`;
     const headline = c7 != null && Math.abs(c7) >= 5 ? move(c7, 'in a week')
       : c30 != null && Math.abs(c30) >= 5 ? move(c30, 'over the past month')
@@ -623,7 +646,7 @@
     FUELS, esc, historyKeyTime, sortedHistoryKeys, previousReading, comparisonLabel, methodOf, methodSince,
     delta, freshness, extremeStations, sortMetroNames, mapsUrl,
     isoTime, seasonOf, seasonLabel, heatingSummary, seasonPoints, fillCost,
-    shortDate, centsText, valueAt, readingAtOrBefore, trendStory, statewideStory, changeLadder, aaaAge, AAA_FRESH_DAYS, AAA_KEEP_DAYS, mapFrames, VEHICLES, fillUp, NOTE_MAX, validNote, notesInWindow, HEATING_TANKS, sameWeekLastSeason, heatingStory, gapShare, gapContext, sharpestWeek, lastMoveAsBig,
+    shortDate, centsText, valueAt, readingAtOrBefore, trendStory, statewideStory, matchCity, cityStanding, changeLadder, aaaAge, AAA_FRESH_DAYS, AAA_KEEP_DAYS, mapFrames, VEHICLES, fillUp, NOTE_MAX, validNote, notesInWindow, HEATING_TANKS, sameWeekLastSeason, heatingStory, gapShare, gapContext, sharpestWeek, lastMoveAsBig,
     CITY_COORDS, CENTRAL_WI, projectWI, PRICE_BINS, priceBin, rankMetros, centralShare,
   };
 })();

@@ -194,6 +194,15 @@ off-season heating banner):
 <iframe src="https://rowanflynnpilot.github.io/wpr-gas-prices/?tab=trends" title="Wisconsin gas price trends from Wausau Pilot &amp; Review" style="display:block;width:100%;max-width:720px;height:clamp(820px, calc(1413px - 106vw), 1090px);margin:0 auto;border:0;"></iframe>
 ```
 
+**One city, for a local story.** Add `?city=` and the city's name to get a card for
+just that city: its price, its 30-day line, where it stands against the state, and
+its cheapest stations (measured Dec. 10, 2026). Any of the 22 cities works; use a
+dash for a space (`?city=stevens-point`), and add `&fuel=diesel` to open on diesel.
+
+```html
+<iframe src="https://rowanflynnpilot.github.io/wpr-gas-prices/?city=wausau" title="Wausau gas prices from Wausau Pilot &amp; Review" style="display:block;width:100%;max-width:720px;height:clamp(900px, calc(1170px - 50vw), 1030px);margin:0 auto;border:0;"></iframe>
+```
+
 Each newsroom note on the trend chart adds about 20px; add that to the Price Trends
 height if the chart carries several. The Metro tab is long (map, calculator, 22
 cities), so link to it rather than embedding it. These two codes contain no script tag.

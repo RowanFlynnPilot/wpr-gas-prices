@@ -390,6 +390,18 @@ Python scraper  ──▶  GitHub Actions cron  ──▶  static JSON in /docs
   `.wpr-tr-main` on the Trends tab: other charts reuse `.wpr-tr-svg`, and wiring
   the heating chart with a leftover `chartModel` once threw mid-`render()`, which
   silently skipped the tank buttons and the iframe height post.
+- **One-city card (`?city=wausau`).** `L.matchCity()` resolves the value against the
+  scraped cities (case-insensitive, `-`/`_` for spaces; anything else shows the
+  normal widget) and `render()` then draws `renderCity()` instead of the tabs:
+  title and header price become the city's, the headline is
+  `L.statewideStory(series, fuel, name)` on the city's own same-method history,
+  the dek is `L.cityStanding()` (gap to the state average, rank), then the
+  30-day line (`buildStateSpark`, so `activeTab` is forced to `statewide` for its
+  crosshair wiring) and up to 8 cheapest stations. The "all cities" link goes to
+  `TRACKER_URL`. README embed: `clamp(900px, calc(1170px - 50vw), 1030px)`,
+  measured 2026-12-10 for Wausau regular (8 stations): 984/906/877/856/856px at
+  frame widths 288/343/468/600/720. Link previews of the page use `social.png`
+  (`og:image`).
 - **Links open a specific view.** `applyViewFromUrl()` reads `?tab=`
   (statewide/metro/trends/heating), `fuel=`, `range=6|12` and `heat=` once at
   load; unknown values fall back silently. README gives embed codes for the

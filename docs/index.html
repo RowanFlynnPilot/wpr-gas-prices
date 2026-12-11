@@ -9,7 +9,14 @@
 <meta property="og:title" content="Wisconsin Gas Prices — Wausau Pilot &amp; Review">
 <meta property="og:description" content="Current Wisconsin gas prices by metro area, statewide averages, and price trends.">
 <meta property="og:url" content="https://rowanflynnpilot.github.io/wpr-gas-prices/">
-<meta name="twitter:card" content="summary">
+<!-- Link previews (texts, Facebook, Slack) show the day's social card, which both
+     runners re-render with every update. -->
+<meta property="og:image" content="https://rowanflynnpilot.github.io/wpr-gas-prices/social.png">
+<meta property="og:image:width" content="1080">
+<meta property="og:image:height" content="1080">
+<meta property="og:image:alt" content="Today's Wisconsin statewide average for regular gas, its 30-day trend, and Wausau's price.">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://rowanflynnpilot.github.io/wpr-gas-prices/social.png">
 <!-- Non-blocking font load: preconnect + swap-in so first paint isn't gated on fonts -->
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -206,6 +213,13 @@
   .wpr-ladder-row:last-child { border-bottom:0; }
   .wpr-ladder-label { color:var(--ink-mid); font-weight:500; }
   .wpr-ladder-c { white-space:nowrap; }
+  /* One-city card (?city=) */
+  .wpr-city-stations { margin:14px 16px 0; }
+  .wpr-city-stations .wpr-metro-station:last-child { border-bottom:none; }
+  .wpr-city-more { display:block; margin:14px 16px 16px; padding:11px 14px; border:1px solid var(--rule); border-radius:var(--radius); background:var(--paper-warm); color:var(--accent-dark); font-weight:600; font-size:13.5px; text-decoration:none; }
+  .wpr-city-more:hover, .wpr-city-more:focus-visible { border-color:var(--accent); }
+  .wpr-city-stale { color:#8a5a00; font-weight:600; }
+  @media (max-width:520px) { .wpr-city-stations, .wpr-city-more { margin-left:12px; margin-right:12px; } }
   .wpr-ladder-src { font-size:10.5px; font-weight:600; letter-spacing:.03em; color:var(--ink-faint); margin-left:4px; }
   .wpr-ladder-src.stale { color:#8a5a00; display:block; margin-left:0; white-space:nowrap; }
   .wpr-ladder-track { position:relative; height:12px; background:linear-gradient(var(--rule), var(--rule)) var(--zero) 0 / 1px 100% no-repeat; }
@@ -448,6 +462,11 @@
   let activeTab = 'statewide';
   let selectedCity = '';
   let expandedCity = '';
+  // ?city=Wausau turns the widget into a one-city card for a local story: that
+  // city's price, 30-day line and cheapest stations, with no tabs. Resolved
+  // against the scraped cities once the data has loaded (L.matchCity); a value
+  // that names no city shows the normal widget.
+  let cityParam = '';
   let metroSort = 'featured';
   const widget = document.getElementById('gasWidget');
 
@@ -468,6 +487,7 @@
     heatingFuel = pick('heat', ['propane', 'heating_oil']) || heatingFuel;
     const range = pick('range', ['6', '12']);
     if (range) trendRange = range === '12' ? 52 : 26;
+    cityParam = q.get('city') || '';
   })();
 
   // The Midwest benchmark. If it can't be fetched the chart shows Wisconsin alone
@@ -631,8 +651,10 @@
     if (!data) { renderError(); return; }
     const fresh = freshnessLabel();
     const sw = data.statewide;
-    const currentPrice = sw?.current_avg?.[activeFuel];
-    const prev = previousReading('statewide', activeFuel);
+    const cityName = L.matchCity(data.metros, cityParam);
+    const cityStale = cityName && data.metros[cityName].stale ? data.metros[cityName].stale_from : '';
+    const currentPrice = cityName ? data.metros[cityName].current_avg?.[activeFuel] : sw?.current_avg?.[activeFuel];
+    const prev = previousReading(cityName || 'statewide', activeFuel);
     const d = delta(currentPrice, prev?.price ?? null, { cents: true });
     const heroFuelName = fuelLabel(activeFuel);
     const hasYesterday = prev != null;
@@ -645,12 +667,12 @@
             <img src="${WPR_LOGO}" alt="Wausau Pilot &amp; Review" class="wpr-gas-logo" />
             <div>
               <div class="wpr-gas-kicker">Fuel Watch</div>
-              <div class="wpr-gas-title">Wisconsin Gas Prices</div>
+              <div class="wpr-gas-title">${cityName ? esc(cityName) : 'Wisconsin'} Gas Prices</div>
               <div class="wpr-gas-date${fresh.stale ? ' wpr-gas-date-stale' : ''}" title="${fresh.title}">${fresh.text}</div>
             </div>
           </div>
           <div class="wpr-gas-hero-price">
-            <div class="wpr-gas-hero-label">State Avg · ${heroFuelName}</div>
+            <div class="wpr-gas-hero-label">${cityName ? 'City Avg' : 'State Avg'} · ${heroFuelName}</div>
             <div class="wpr-gas-hero-value">${fmtHero(currentPrice)}</div>
             <div class="wpr-gas-hero-change">${hasYesterday
               ? `<span class="${d.cls === 'up-color' ? 'up' : d.cls === 'down-color' ? 'down' : 'flat'}">${d.text} ${heroCompare}</span>`
@@ -659,17 +681,23 @@
           </div>
         </div>
       </div>
-      <div class="wpr-gas-tabs" role="tablist" aria-label="Gas price views">
+      ${cityName ? '' : `<div class="wpr-gas-tabs" role="tablist" aria-label="Gas price views">
         ${[['statewide', 'Statewide'], ['metro', 'By Metro Area'], ['trends', 'Price Trends'], ['heating', 'Home Heating']].map(([k, label]) =>
           `<button type="button" role="tab" id="wpr-tab-${k}" aria-controls="wpr-panel" aria-selected="${activeTab === k}" tabindex="${activeTab === k ? 0 : -1}" class="wpr-gas-tab ${activeTab === k ? 'active' : ''}" data-tab="${k}">${label}</button>`).join('')}
-      </div>
+      </div>`}
     `;
 
-    const view = `${activeTab}|${activeFuel}|${trendRange}|${heatingFuel}`;
+    // The one-city card has no tabs; its 30-day line is the Statewide tab's
+    // chart, so it is wired the same way.
+    if (cityName) { activeTab = 'statewide'; document.title = `${cityName} Gas Prices — Wausau Pilot & Review`; }
+    const view = `${cityName}|${activeTab}|${activeFuel}|${trendRange}|${heatingFuel}`;
     const entering = view !== lastView;
     lastView = view;
-    html += `<div role="tabpanel" id="wpr-panel" aria-labelledby="wpr-tab-${activeTab}" aria-live="polite"${entering ? ' class="wpr-enter"' : ''}>`;
-    if (activeTab === 'statewide') html += renderStatewide();
+    html += cityName
+      ? `<div id="wpr-panel" aria-live="polite"${entering ? ' class="wpr-enter"' : ''}>`
+      : `<div role="tabpanel" id="wpr-panel" aria-labelledby="wpr-tab-${activeTab}" aria-live="polite"${entering ? ' class="wpr-enter"' : ''}>`;
+    if (cityName) html += renderCity(cityName, cityStale);
+    else if (activeTab === 'statewide') html += renderStatewide();
     else if (activeTab === 'metro') html += renderMetro();
     else if (activeTab === 'heating') html += renderHeating();
     else html += renderTrends();
@@ -873,7 +901,7 @@
   // tick each week, the period the headline describes shaded and labelled, the
   // high/low, and a crosshair readout (pointer, touch or arrow keys).
   let sparkModel = null;
-  function buildStateSpark(series, W, story) {
+  function buildStateSpark(series, W, story, what = 'statewide average') {
     const lastT = series[series.length - 1].t;
     const pts = series.filter(p => p.t >= lastT - 30 * DAY_MS);
     if (pts.length < 3) { sparkModel = null; return ''; }
@@ -953,13 +981,13 @@
       </g>
       <rect class="wpr-tr-hit wpr-st-hit" x="${Lp}" y="${T}" width="${(W - Lp - R).toFixed(1)}" height="${H - T - B}" fill="transparent"/>`;
     sparkModel = { pts, X, Y, W, T, Lp, R };
-    const aria = `${fuelLabel(activeFuel)} statewide average over the last 30 days, from ${money2(first.price)} on ${L.shortDate(first.t)} to ${money2(last.price)} today; high ${money2(highP.price)}, low ${money2(lowP.price)}. Use the left and right arrow keys to read each day.`;
+    const aria = `${fuelLabel(activeFuel)} ${what} over the last 30 days, from ${money2(first.price)} on ${L.shortDate(first.t)} to ${money2(last.price)} today; high ${money2(highP.price)}, low ${money2(lowP.price)}. Use the left and right arrow keys to read each day.`;
     return `<svg viewBox="0 0 ${W} ${H}" class="wpr-tr-svg wpr-st-spark" role="img" tabindex="0" aria-label="${esc(aria)}">${svg}</svg>`;
   }
 
   // One day's reading at a time: date, price, and its change from the day before.
   function wireStateSpark() {
-    const svg = activeTab === 'statewide' ? widget.querySelector('.wpr-st-spark') : null;
+    const svg = activeTab === 'statewide' ? widget.querySelector('.wpr-st-spark') : null;   // city card included
     if (!svg || !sparkModel) return;
     const m = sparkModel, g = svg.querySelector('.wpr-st-hover'), hit = svg.querySelector('.wpr-st-hit');
     const cross = g.querySelector('.wpr-tr-cross'), dot = g.querySelector('.wpr-tr-hdot');
@@ -1000,6 +1028,54 @@
     });
     svg.addEventListener('blur', hide);
   }
+
+  // ── One-city card (?city=Wausau) ──
+  // For a local story: the city's headline and 30-day line from its own
+  // same-method history, where it stands against the state, and its cheapest
+  // stations. Everything here is that city's; the statewide tabs are a link away.
+  const TRACKER_URL = 'https://wausaupilotandreview.com/wausau-gas-price-tracker/';
+  function renderCity(name, staleFrom) {
+    const m = data.metros[name];
+    const fuelBtns = ['regular', 'mid_grade', 'premium', 'diesel'].map(f =>
+      `<button type="button" aria-pressed="${activeFuel === f}" class="wpr-gas-fuel-btn ${activeFuel === f ? 'active' : ''}" data-fuel="${f}">${fuelLabel(f)}</button>`
+    ).join('');
+    const series = sameMethod(historyKeysSorted()
+      .map(k => ({ t: historyKeyTime(k), price: historyData?.[k]?.[name]?.[activeFuel] }))
+      .filter(p => typeof p.price === 'number'));
+    const story = L.statewideStory(series, activeFuel, name);
+    const stand = L.cityStanding(data.metros, data.statewide?.current_avg?.[activeFuel], name, activeFuel);
+    const colW = frameW() - 2 * padX();
+    const dek = stand
+      ? `${stand.where ? stand.where.charAt(0).toUpperCase() + stand.where.slice(1) + ', and ' : ''}${stand.rank === 1 ? 'the cheapest' : stand.rank === stand.total ? 'the priciest' : `#${stand.rank} cheapest`} of the ${stand.total} Wisconsin cities WPR tracks.`
+      : '';
+    const stations = (m.stations || [])
+      .filter(st => st.prices && st.prices[activeFuel] != null)
+      .sort((a, b) => a.prices[activeFuel] - b.prices[activeFuel]);
+    const stationRows = stations.map((st, i) => `
+      <div class="wpr-metro-station">
+        <div class="wpr-metro-station-info">
+          <span class="wpr-metro-station-name">${esc(st.name)}</span>
+          ${st.address ? `<a class="wpr-metro-station-addr" href="${esc(L.mapsUrl(st))}" target="_blank" rel="noopener" title="Open in Google Maps">${esc(st.address)} <span aria-hidden="true">↗</span></a>` : ''}
+        </div>
+        <span class="wpr-metro-station-price${i === 0 ? ' down-color' : ''}">${fmtCents(st.prices[activeFuel])}</span>
+      </div>`).join('');
+    return `
+      <div class="wpr-gas-fuel-row">${fuelBtns}</div>
+      <div class="wpr-tr wpr-st-story">
+        <div class="wpr-tr-kicker">${esc(name)} · ${fuelLabel(activeFuel)} · WPR daily tracking</div>
+        <h3 class="wpr-tr-title">${esc(story && currentPriceOk(m) ? story.headline : `${name} ${fuelLabel(activeFuel).toLowerCase()} prices`)}</h3>
+        <p class="wpr-tr-dek">${staleFrom ? `<span class="wpr-city-stale">Prices here are from ${esc(staleFrom)}, the latest we could collect.</span> ` : ''}${esc(dek)}</p>
+        ${series.length ? buildStateSpark(series, colW, story, `average in ${name}`) : ''}
+      </div>
+      ${stationRows ? `
+        <div class="wpr-city-stations">
+          <div class="wpr-map-rank-h">Cheapest ${fuelLabel(activeFuel).toLowerCase()} in ${esc(name)} today · from the 20 stations nearest the city center</div>
+          ${stationRows}
+        </div>` : ''}
+      <a class="wpr-city-more" href="${TRACKER_URL}" target="_blank" rel="noopener">All ${Object.keys(data.metros).length} Wisconsin cities, price trends and home heating <span aria-hidden="true">→</span></a>
+    `;
+  }
+  const currentPriceOk = m => typeof m?.current_avg?.[activeFuel] === 'number';
 
   // Change-since bars around zero. Which source each row comes from is decided
   // in L.changeLadder(): WPR's own daily tracking where it reaches, AAA for the
