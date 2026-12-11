@@ -125,7 +125,7 @@ Python scraper  ──▶  GitHub Actions cron  ──▶  static JSON in /docs
 | `.github/workflows/tests.yml` | CI: runs pytest on push/PR | Rarely |
 | `docs/index.html` | The widget UI, full 720px layout (reads the JSON) | Yes — design/colors |
 | `docs/index-compact.html` | Compact 360px widget variant for narrow embeds (same JSON) | Yes — keep in sync with index.html |
-| `docs/widget-logic.js` | Pure logic shared by both widgets (deltas, history ordering, station extremes, sorting, escaping, trend story, map bins) | Yes — with its tests; bump `?v=` in **all four** pages (index, compact, digest, social; now 21) |
+| `docs/widget-logic.js` | Pure logic shared by both widgets (deltas, history ordering, station extremes, sorting, escaping, trend story, map bins) | Yes — with its tests; bump `?v=` in **all four** pages (index, compact, digest, social; now 22) |
 | `docs/wi-outline.js` | Wisconsin outline path + projection constants for the Metro tab map | **Never by hand** — `scripts/build-wi-outline.py` generates it |
 | `scripts/build-wi-outline.py` | One-off: Natural Earth 1:10m states (lakes clipped) → projected, simplified `docs/wi-outline.js` | Rarely |
 | `tests/widget-logic.test.mjs` | Node tests for that file — evaluates the exact script the browser loads | Yes — when changing widget logic |
@@ -450,6 +450,19 @@ Python scraper  ──▶  GitHub Actions cron  ──▶  static JSON in /docs
   288/343/468/521/561/600/720 - inside the main embed's clamp (tightest: 13px
   spare at 468 and 561), and the Trends-only embed code was raised to match.
   Pages that embedded the Trends-only code before this date need the new one.
+- **Minnesota and Chicago on the region strip (from 2026-12-11).**
+  `fetch_eia_context()` adds `eia_context.json["nearby"]` (`NEARBY_AREAS`:
+  Minnesota `SMN`, Chicago `YORD`; regular, mid-grade and premium in one request -
+  EIA has no diesel series for either, and no other neighbor: Iowa, Illinois and
+  Michigan have no state series). `L.regionCompare()` appends them as `extra`
+  points; the sentence in the strip's heading stays Midwest and U.S. only. The
+  strip places Wisconsin and the two averages first, then the extras, in rows
+  above and below the line, with a third row under 470px (phones have height to
+  spare; the strip is then 14px taller) and no label when nothing is free - the
+  dot keeps its tooltip. Chicago's tooltip says why it runs high (reformulated
+  blend, local taxes). The digest line names them too. Statewide tab after this:
+  924/952/937/984/1130px at frame widths 600/521/468/343/288, inside the clamp
+  (8px spare at 521).
 - **Holiday travel line.** `L.holidayLine()` returns a line only in the 14 days
   up to and including Memorial Day, July Fourth, Labor Day, Thanksgiving and
   Christmas: the countdown, a fill-up at Wisconsin's average for the active fuel,

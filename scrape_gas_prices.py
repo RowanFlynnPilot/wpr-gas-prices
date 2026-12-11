@@ -753,6 +753,11 @@ def latest_eia_value(rows: list) -> tuple | None:
 
 EIA_PRODUCTS = {"regular": "EPMR", "mid_grade": "EPMM", "premium": "EPMP", "diesel": "EPD2D"}
 YEAR_AGO_TOLERANCE_DAYS = 10
+# Places next door that EIA surveys weekly: Minnesota is one of the few states
+# with its own series, Chicago one of the few cities. Gasoline only (EIA has no
+# diesel series for either); Chicago sells reformulated gasoline.
+NEARBY_AREAS = {"minnesota": "SMN", "chicago": "YORD"}
+NEARBY_FUELS = ("regular", "mid_grade", "premium")
 
 
 def weekly_benchmark(entries: list | None) -> dict | None:
@@ -828,6 +833,7 @@ def fetch_eia_context(out_dir: str) -> None:
                 year earlier (from eia_weekly.json, which fetch_eia_data() has
                 just written — no extra request)
       national  per fuel, the latest weekly U.S. average
+      nearby    Minnesota and the Chicago area, latest weekly gasoline averages
       wti       WTI crude spot
       wholesale gasoline and diesel spot prices on the Gulf Coast, with the
                 price a week earlier (the "where prices are heading" line)
@@ -862,6 +868,29 @@ def fetch_eia_context(out_dir: str) -> None:
     except Exception:
         log.exception("EIA national fetch failed")
 
+    # Minnesota and Chicago, three gasoline grades, one request
+    try:
+        url = ("https://api.eia.gov/v2/petroleum/pri/gnd/data/"
+               f"?api_key={api_key}&frequency=weekly&data[0]=value"
+               + "".join(f"&facets[duoarea][]={area}" for area in NEARBY_AREAS.values())
+               + "".join(f"&facets[product][]={EIA_PRODUCTS[fuel]}" for fuel in NEARBY_FUELS)
+               + "&sort[0][column]=period&sort[0][direction]=desc&length=36")
+        rows = eia_get(url).get("response", {}).get("data", [])
+        nearby = {}
+        for place, area in NEARBY_AREAS.items():
+            fuels = {}
+            for fuel in NEARBY_FUELS:
+                latest = latest_eia_value([r for r in rows if r.get("duoarea") == area
+                                           and r.get("product") == EIA_PRODUCTS[fuel]])
+                if latest:
+                    fuels[fuel] = {"price": round(latest[1], 3), "as_of": latest[0]}
+            if fuels:
+                nearby[place] = fuels
+        if nearby:
+            context["nearby"] = nearby
+    except Exception:
+        log.exception("EIA nearby fetch failed")
+
     # WTI crude spot, weekly (legacy series RWTC)
     try:
         url = ("https://api.eia.gov/v2/petroleum/pri/spt/data/"
@@ -892,7 +921,7 @@ def fetch_eia_context(out_dir: str) -> None:
 
     ctx_path = os.path.join(out_dir, "eia_context.json")
     carried = carry_forward_series(context, load_json_file(ctx_path),
-                                   ["midwest", "national", "wti", "wti_as_of", "wholesale"])
+                                   ["midwest", "national", "nearby", "wti", "wti_as_of", "wholesale"])
     if carried:
         log.warning("  EIA context: kept previous values for %s", ", ".join(carried))
     if context:

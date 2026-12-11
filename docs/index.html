@@ -454,7 +454,7 @@
   </div>
 </noscript>
 <!-- Shared, unit-tested logic. Bump ?v= whenever its API changes (see the file's header). -->
-<script src="./widget-logic.js?v=21"></script>
+<script src="./widget-logic.js?v=22"></script>
 <script src="./wi-outline.js?v=1"></script>
 <script>
 (function() {
@@ -828,25 +828,31 @@
     const cmp = L.regionCompare({ wi: data?.statewide?.current_avg?.[activeFuel], context: contextData, fuel: activeFuel, todayKey: data?.price_date });
     if (!cmp) return '';
     const pts = cmp.points.slice().sort((a, b) => a.price - b.price);
-    const H = 78, Lp = 34, Rp = 34, cy = 40, fs = 11.5;
+    const Lp = 34, Rp = 34, cy = 40, fs = 11.5;
     const lo = pts[0].price, hi = pts[pts.length - 1].price, span = (hi - lo) || 0.1;
     const X = v => Lp + (v - lo) / span * (W - Lp - Rp);
     let svg = `<line x1="${Lp}" x2="${W - Rp}" y1="${cy}" y2="${cy}" class="wpr-strip-axis"/>`;
-    // Each label takes the first row (above, then below) where it clears the
-    // label before it; prices sorted, so a left-to-right sweep is enough.
-    const rows = [['up', -13], ['down', 24]];
-    const placed = { up: -1e9, down: -1e9 };
-    for (const pt of pts) {
+    // Labels sit above the line, or below it, wherever they clear the ones already
+    // placed. Wisconsin and the two averages go first; Minnesota and Chicago take
+    // what is left, with a third row on phones (which have height to spare) and
+    // no label at all when even that is full: the dot keeps its tooltip.
+    const rows = [['up', -13], ['down', 24]].concat(W < 470 ? [['down2', 38]] : []);
+    const taken = { up: [], down: [], down2: [] };
+    const clear = (k, l, r) => taken[k].every(([a, b]) => r + 6 < a || l - 6 > b);
+    let H = 78;
+    for (const pt of pts.filter(q => !q.extra).concat(pts.filter(q => q.extra))) {
       const x = X(pt.price), text = `${pt.code} ${money2(pt.price)}`;
       const w = textW(text, fs, pt.me ? 700 : 500);
-      const row = rows.find(([k]) => x - w / 2 > placed[k] + 6) || rows.reduce((a, r) => (placed[r[0]] < placed[a[0]] ? r : a));
-      placed[row[0]] = x + w / 2;
-      const ty = cy + row[1];
       const anchor = x - w / 2 < 2 ? 'start' : x + w / 2 > W - 2 ? 'end' : 'middle';
+      const l = anchor === 'start' ? x : anchor === 'end' ? x - w : x - w / 2, r = l + w;
       svg += pt.me
         ? `<circle cx="${x.toFixed(1)}" cy="${cy}" r="7" class="wpr-border-me"/>`
-        : `<circle cx="${x.toFixed(1)}" cy="${cy}" r="5" class="wpr-border-us"><title>${esc(pt.name)} ${money2(pt.price)}</title></circle>`;
-      svg += `<text x="${x.toFixed(1)}" y="${ty}" text-anchor="${anchor}" class="${pt.me ? 'wpr-tr-endlbl' : 'wpr-tr-note'} wpr-tr-halo" style="font-size:${fs}px">${esc(pt.code)} <tspan style="font-weight:${pt.me ? 700 : 500}">${money2(pt.price)}</tspan></text>`;
+        : `<circle cx="${x.toFixed(1)}" cy="${cy}" r="5" class="wpr-border-us"><title>${esc(pt.name)} ${money2(pt.price)}${pt.code === 'Chicago' ? ' (a cleaner-burning blend and higher local taxes)' : ''}</title></circle>`;
+      const row = rows.find(([k]) => clear(k, l, r)) || (pt.extra ? null : rows[0]);
+      if (!row) continue;
+      taken[row[0]].push([l, r]);
+      if (row[0] === 'down2') H = 92;
+      svg += `<text x="${x.toFixed(1)}" y="${cy + row[1]}" text-anchor="${anchor}" class="${pt.me ? 'wpr-tr-endlbl' : 'wpr-tr-note'} wpr-tr-halo" style="font-size:${fs}px">${esc(pt.code)} <tspan style="font-weight:${pt.me ? 700 : 500}">${money2(pt.price)}</tspan></text>`;
     }
     const aria = `${fuelLabel(activeFuel)} averages: ` + cmp.points.map(p => `${p.name} ${money2(p.price)}`).join(', ') + '.';
     return `

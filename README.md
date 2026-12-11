@@ -211,6 +211,12 @@ the past five years the Midwest average moved the same way the following week
 about 7 times in 10. It is a signal, not a forecast, and it says nothing when
 the week's move was small. Source: EIA daily spot prices.
 
+**Minnesota and Chicago.** The "Wisconsin and the region" line on the Statewide
+tab also marks Minnesota and the Chicago area (EIA's weekly survey, gasoline
+only), next to the Midwest and U.S. averages. Chicago runs high because it sells
+a cleaner-burning blend and has higher local taxes. EIA does not publish
+separate figures for Iowa, Illinois or Michigan.
+
 **What's in a gallon.** Under the Price Trends chart, a bar splits today's
 Wisconsin average into crude oil, Wisconsin tax, federal tax and everything else
 (refining, delivery and the station). Crude is EIA's weekly WTI price divided by

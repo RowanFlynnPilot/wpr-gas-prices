@@ -469,6 +469,17 @@ test('regionCompare: Wisconsin beside the EIA Midwest and U.S. averages', () => 
   ]);
   assert.equal(cmp.text, '9¢ below the Midwest, 38¢ below the U.S.');
   assert.equal(cmp.weekOf, 'Dec 7');
+  // Minnesota and Chicago join the line where EIA has them; the sentence stays the same.
+  const near = { ...context, nearby: {
+    minnesota: { regular: { price: 3.181, as_of: '2026-12-07' } },
+    chicago: { regular: { price: 3.692, as_of: '2026-12-07' }, premium: { price: 4.922, as_of: '2026-11-16' } } } };
+  const n = L.regionCompare({ wi: 3.08, context: near, fuel: 'regular', todayKey: '12/10/26' });
+  assert.equal(n.points.map(p => `${p.code} ${p.price}`).join(', '), 'WI 3.08, Midwest 3.166, U.S. 3.464, MN 3.181, Chicago 3.692');
+  assert.equal(n.points[4].name, 'Chicago area');
+  assert.equal(n.text, cmp.text);
+  // No diesel series for either, and they never stand in for the missing averages.
+  assert.equal(L.regionCompare({ wi: 5.2, context: near, fuel: 'diesel', todayKey: '12/10/26' }).points.length, 2);
+  assert.equal(L.regionCompare({ wi: 4.3, context: near, fuel: 'premium', todayKey: '12/10/26' }), null);
   // A benchmark more than two weeks old is left out; above and level are said plainly.
   const d = L.regionCompare({ wi: 5.2, context, fuel: 'diesel', todayKey: '12/10/26' });
   assert.deepEqual(plain(d.points.map(p => p.code)), ['WI', 'Midwest']);

@@ -386,6 +386,26 @@ def test_spot_week_change_pairs_the_latest_day_with_a_week_before():
     assert s.spot_week_change([{"period": "bad", "value": 1}, {"value": 2}, {"period": "2026-12-08", "value": None}]) is None
 
 
+def test_eia_context_holds_minnesota_and_chicago(tmp_path, monkeypatch):
+    monkeypatch.setenv("EIA_API_KEY", "x")
+    monkeypatch.setattr(s.time, "sleep", lambda n: None)
+    def fake_get(url, params=None, timeout=None):
+        if "SMN" not in url:
+            return _EiaResp({"response": {"data": []}})
+        assert "YORD" in url and "EPD2D" not in url          # one request, gasoline only
+        rows = [{"period": "2026-11-30", "duoarea": "SMN", "product": "EPMR", "value": "9"},
+                {"period": "2026-12-07", "duoarea": "SMN", "product": "EPMR", "value": "3.181"},
+                {"period": "2026-12-07", "duoarea": "SMN", "product": "EPMP", "value": "4.097"},
+                {"period": "2026-12-07", "duoarea": "YORD", "product": "EPMR", "value": "3.692"}]
+        return _EiaResp({"response": {"data": rows}})
+    monkeypatch.setattr(s.requests, "get", fake_get)
+    s.fetch_eia_context(str(tmp_path))
+    out = json.loads((tmp_path / "eia_context.json").read_text(encoding="utf-8"))
+    assert out["nearby"] == {
+        "minnesota": {"regular": {"price": 3.181, "as_of": "2026-12-07"}, "premium": {"price": 4.097, "as_of": "2026-12-07"}},
+        "chicago": {"regular": {"price": 3.692, "as_of": "2026-12-07"}}}
+
+
 def test_eia_context_holds_wholesale_prices(tmp_path, monkeypatch):
     monkeypatch.setenv("EIA_API_KEY", "x")
     monkeypatch.setattr(s.time, "sleep", lambda n: None)

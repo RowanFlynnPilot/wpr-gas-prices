@@ -110,7 +110,7 @@
 <div class="digest-card" id="card">
   <div class="dg-unavail">Loading…</div>
 </div>
-<script src="./widget-logic.js?v=21"></script>
+<script src="./widget-logic.js?v=22"></script>
 <script>
 (function () {
   'use strict';
@@ -261,7 +261,7 @@
     var cmp = L ? L.regionCompare({ wi: reg, context: ctx, fuel: 'regular', todayKey: data.price_date }) : null;
     if (cmp) {
       nbHtml = '<div class="dg-borders">Wisconsin is ' + cmp.text + ' · ' + cmp.points.filter(function (p) { return !p.me; })
-        .map(function (p) { return p.code + ' <strong>$' + p.price.toFixed(2) + '</strong>'; }).join(' · ') + ' (EIA, week of ' + cmp.weekOf + ')</div>';
+        .map(function (p) { return p.name.replace(' average', '') + ' <strong>$' + p.price.toFixed(2) + '</strong>'; }).join(' · ') + ' (EIA, week of ' + cmp.weekOf + ')</div>';
     }
 
     // Where prices are heading: last week's wholesale move, when it is 5 cents or more.

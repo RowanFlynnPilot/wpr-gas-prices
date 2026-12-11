@@ -718,6 +718,12 @@
       parts.push(c === 0 ? `level with ${the}` : `${centsText(c / 100)} ${c > 0 ? 'above' : 'below'} ${the}`);
     }
     if (points.length < 2) return null;
+    // Next door: Minnesota and the Chicago area, where EIA surveys them (gasoline
+    // only). Points on the line, not part of the sentence - it would run long.
+    for (const [key, code, name] of [['minnesota', 'MN', 'Minnesota'], ['chicago', 'Chicago', 'Chicago area']]) {
+      const b = context?.nearby?.[key]?.[fuel];
+      if (eiaRecent(b, todayKey)) points.push({ code, name, price: b.price, extra: true });
+    }
     return { points, weekOf: shortDate(isoTime(asOf)), text: parts.join(', ') };
   }
   function changeLadder({ series, context, fuel, todayKey }) {

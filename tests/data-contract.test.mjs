@@ -113,6 +113,13 @@ test('eia_weekly.json + eia_context.json: the Trends chart and context strip', (
     assert.ok(isPrice(mw.year_ago) && ISO_DAY.test(mw.year_ago_as_of), `eia_context.midwest.${fuel} year ago`);
   }
   assert.ok(typeof ctx.wti === 'number' && ctx.wti > 10 && ctx.wti < 300 && ISO_DAY.test(ctx.wti_as_of), 'WTI + date');
+  // Minnesota and Chicago arrive with the first run after 2026-12-11.
+  for (const [place, fuels] of Object.entries(ctx.nearby || {})) {
+    assert.ok(['minnesota', 'chicago'].includes(place), `nearby place ${place}`);
+    for (const [fuel, b] of Object.entries(fuels)) {
+      assert.ok(['regular', 'mid_grade', 'premium'].includes(fuel) && b.price > 1 && b.price < 10 && ISO_DAY.test(b.as_of), `nearby ${place} ${fuel}`);
+    }
+  }
   // Wholesale prices arrive with the first run after 2026-12-11; when present they must be usable.
   for (const [kind, w] of Object.entries(ctx.wholesale || {})) {
     assert.ok(['gasoline', 'diesel'].includes(kind), `wholesale kind ${kind}`);
