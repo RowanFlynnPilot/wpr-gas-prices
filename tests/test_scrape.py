@@ -1316,3 +1316,48 @@ def test_weekly_file_keeps_a_series_that_timed_out(tmp_path, monkeypatch):
     out = json.loads((tmp_path / "eia_weekly.json").read_text(encoding="utf-8"))
     assert out["regular"] == prev_regular
     assert out["diesel"] == [{"date": "2026-11-17", "price": 3.5}]
+
+
+def _listed_station(name, address, regular):
+    return {"name": name, "address": address, "prices": {"regular": regular, "diesel": regular + 1}}
+
+
+def test_station_day_indexes_the_cheapest_stations_of_each_fresh_city():
+    stations = [["Costco", "423 N 17th Ave, Wausau"]]
+    metros = {
+        "Wausau": {"stations": [_listed_station("Costco", "423 N 17th Ave, Wausau", 2.999)]
+                   + [_listed_station(f"S{i}", f"{i} Main St, Wausau", 3.0 + i / 100) for i in range(7)]},
+        "Merrill": {"stale": True, "stations": [_listed_station("Krist", "1 E Main St, Merrill", 2.95)]},
+        "Antigo": {"stations": []},
+    }
+    day = s.station_day(metros, stations)
+    assert list(day) == ["Wausau"]                       # stale and station-less cities are left out
+    assert day["Wausau"][0] == [0, 2.999]                # the station already on file keeps its position
+    assert len(day["Wausau"]) == s.STATION_HISTORY_TOP
+    assert stations[1] == ["S0", "0 Main St, Wausau"] and len(stations) == s.STATION_HISTORY_TOP
+
+
+def test_update_station_history_appends_trims_and_refuses_a_broken_file(tmp_path):
+    path = tmp_path / "station_history.json"
+    data = {"price_date": "12/12/26", "method": 2,
+            "metros": {"Wausau": {"stations": [_listed_station("Costco", "423 N 17th Ave, Wausau", 2.999)]}}}
+    assert s.update_station_history(data, str(tmp_path)) is True
+    data["price_date"] = "12/13/26"
+    data["metros"]["Wausau"]["stations"].insert(0, _listed_station("Kwik Trip", "1 Grand Ave, Wausau", 2.949))
+    assert s.update_station_history(data, str(tmp_path)) is True
+    saved = json.loads(path.read_text(encoding="utf-8"))
+    assert saved["stations"] == [["Costco", "423 N 17th Ave, Wausau"], ["Kwik Trip", "1 Grand Ave, Wausau"]]
+    assert saved["days"]["12/12/26"] == {"method": 2, "cities": {"Wausau": [[0, 2.999]]}}
+    assert saved["days"]["12/13/26"]["cities"]["Wausau"] == [[1, 2.949], [0, 2.999]]
+    # Oldest days go first once the cap is reached, by date.
+    saved["days"] = {(s.date(2025, 1, 1) + s.timedelta(days=i)).strftime("%m/%d/%y"): {"method": 2, "cities": {}}
+                     for i in range(s.STATION_HISTORY_DAYS)}
+    path.write_text(json.dumps(saved), encoding="utf-8")
+    assert s.update_station_history(data, str(tmp_path)) is True
+    days = json.loads(path.read_text(encoding="utf-8"))["days"]
+    assert len(days) == s.STATION_HISTORY_DAYS and "12/13/26" in days and "01/01/25" not in days
+    # A file that will not parse is left byte-for-byte as it was.
+    path.write_text('{"stations": [["Costco"', encoding="utf-8")
+    before = path.read_bytes()
+    assert s.update_station_history(data, str(tmp_path)) is False
+    assert path.read_bytes() == before

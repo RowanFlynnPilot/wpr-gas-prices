@@ -149,3 +149,20 @@ test('every scraped metro can be placed on the map', () => {
   }
   for (const name of L.CENTRAL_WI) assert.ok(name in data.metros, `central-region town "${name}" is not a scraped metro`);
 });
+
+test('station_history.json: stations by position, dated days, real cities', () => {
+  const sh = load('station_history.json');
+  assert.ok(Array.isArray(sh.stations) && sh.stations.length > 0, 'stations list');
+  for (const st of sh.stations) assert.ok(Array.isArray(st) && st.length === 2 && typeof st[0] === 'string' && st[0], 'station is [name, address]');
+  const keys = Object.keys(sh.days);
+  assert.ok(keys.length >= 1 && keys.length <= 200, `${keys.length} days kept`);
+  for (const k of keys) {
+    assert.ok(!isNaN(L.historyKeyTime(k)), `day key "${k}" is a date`);
+    for (const [city, rows] of Object.entries(sh.days[k].cities)) {
+      assert.ok(city in L.CITY_COORDS, `${k}: "${city}" is a scraped city`);
+      assert.ok(rows.length >= 1 && rows.length <= 8, `${k} ${city}: 1 to 8 stations`);
+      for (const [i, price] of rows) assert.ok(Number.isInteger(i) && i >= 0 && i < sh.stations.length && isPrice(price), `${k} ${city}: [station index, price]`);
+      for (let j = 1; j < rows.length; j++) assert.ok(rows[j][1] >= rows[j - 1][1], `${k} ${city}: cheapest first`);
+    }
+  }
+});

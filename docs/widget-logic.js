@@ -778,6 +778,109 @@
     return rows;
   }
 
+  // ── Areas: whose average the Statewide tab and the header lead with ──
+  // A reader near Wausau cares more about Central Wisconsin than about a figure
+  // that is mostly Milwaukee and Madison. An area with `cities` is the plain mean
+  // of those cities' averages: history keeps no station counts, and since every
+  // city is the 20 stations nearest its center the weights would be near equal.
+  // Members are cities tracked the whole time and in the statewide average too
+  // (none of LOCAL_ONLY), so the area's line never jumps because a town joined.
+  const AREAS = [
+    { key: 'state', name: 'Wisconsin', avg: 'State Avg', short: 'State' },
+    { key: 'central', name: 'Central Wisconsin', avg: 'Central Wis. Avg', short: 'Central Wis.', cities: CENTRAL_WI },
+    { key: 'wausau', name: 'Wausau', avg: 'Wausau Avg', short: 'Wausau', cities: ['Wausau'] },
+  ];
+  // A member city that missed a day lends its reading from up to this many days
+  // back (same sampling method only), as the map time-lapse does. Without it one
+  // failed city would move a seven-city mean by cents that no pump moved.
+  const AREA_BORROW_DAYS = 7;
+  const mean3 = vals => Math.round(vals.reduce((a, b) => a + b, 0) / vals.length * 1000) / 1000;
+  // [{ t, price, key }] for an area, oldest first. A day with a member still
+  // missing after borrowing has no figure. One-city areas never borrow.
+  function areaSeries(history, area, fuel) {
+    const keys = sortedHistoryKeys(history), out = [];
+    const borrow = area.cities && area.cities.length > 1 ? AREA_BORROW_DAYS : 0;
+    keys.forEach((k, i) => {
+      const day = history[k], t = historyKeyTime(k);
+      let price;
+      if (!area.cities) price = day?.statewide?.[fuel];
+      else {
+        const vals = [];
+        for (const c of area.cities) {
+          let v = day?.[c]?.[fuel];
+          for (let j = i - 1; typeof v !== 'number' && j >= 0 && t - historyKeyTime(keys[j]) <= borrow * MS_DAY; j--) {
+            if (methodOf(history[keys[j]]) === methodOf(day)) v = history[keys[j]]?.[c]?.[fuel];
+          }
+          if (typeof v !== 'number') return;
+          vals.push(v);
+        }
+        price = mean3(vals);
+      }
+      if (typeof price === 'number') out.push({ t, price, key: k });
+    });
+    return out;
+  }
+  // Today's figures for an area from gas_prices.json: its average, the cheapest
+  // and priciest station price, and the metros it covers. null when a member
+  // city has no price for the fuel (the caller falls back to the state).
+  function areaToday(data, area, fuel) {
+    if (!area.cities) {
+      const s = data?.statewide;
+      return typeof s?.current_avg?.[fuel] === 'number'
+        ? { price: s.current_avg[fuel], low: s.low?.[fuel] ?? null, high: s.high?.[fuel] ?? null, metros: data.metros || {} } : null;
+    }
+    const metros = {}, vals = [], lows = [], highs = [];
+    for (const c of area.cities) {
+      const m = data?.metros?.[c], v = m?.current_avg?.[fuel];
+      if (typeof v !== 'number') return null;
+      metros[c] = m; vals.push(v);
+      if (typeof m.low?.[fuel] === 'number') lows.push(m.low[fuel]);
+      if (typeof m.high?.[fuel] === 'number') highs.push(m.high[fuel]);
+    }
+    return { price: mean3(vals), low: lows.length ? Math.min(...lows) : null, high: highs.length ? Math.max(...highs) : null, metros };
+  }
+
+  // ── Is this normal for the time of year? ──
+  // The last year of a weekly series, each week beside the same week in each of
+  // the `years` before it: the lowest, the highest and their mean. Built for the
+  // EIA Midwest series (WPR's own history is far too short). Not adjusted for
+  // inflation, and every use says so. null without `years` full years behind it.
+  const MS_YEAR = 365.25 * MS_DAY;
+  function seasonalNorm(series, years = 5, weeks = 52) {
+    if (!Array.isArray(series) || series.length < 2) return null;
+    const last = series[series.length - 1], rows = [];
+    for (const p of series) {
+      if (p.t < last.t - weeks * 7 * MS_DAY) continue;
+      const past = [];
+      for (let k = 1; k <= years; k++) {
+        const v = valueAt(series, p.t - k * MS_YEAR);
+        if (v == null) return null;
+        past.push({ year: new Date(p.t - k * MS_YEAR).getUTCFullYear(), price: v });
+      }
+      const prices = past.map(x => x.price);
+      rows.push({ t: p.t, price: p.price, lo: Math.min(...prices), hi: Math.max(...prices),
+        avg: prices.reduce((a, b) => a + b, 0) / prices.length, past });
+    }
+    return rows.length >= 2 ? rows : null;
+  }
+  const MONTHS_LONG = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+  function seasonalStory(rows, fuel) {
+    if (!rows || !rows.length) return null;
+    const r = rows[rows.length - 1], d = new Date(r.t), n = r.past.length;
+    const when = `${d.getUTCDate() <= 10 ? 'early ' : d.getUTCDate() <= 20 ? 'mid-' : 'late '}${MONTHS_LONG[d.getUTCMonth()]}`;
+    const c = Math.round(r.price * 100) - Math.round(r.avg * 100);   // from the displayed cents
+    const lo = r.past.reduce((a, x) => (x.price < a.price ? x : a)), hi = r.past.reduce((a, x) => (x.price > a.price ? x : a));
+    const subject = `Midwest ${FUEL_PHRASE[fuel] || fuel}`;
+    const headline = Math.abs(c) < 5 ? `${subject} is about where it usually is in ${when}`
+      : `${subject} is ${centsText(c / 100)} ${c > 0 ? 'above' : 'below'} the usual for ${when}`;
+    const dek = `$${r.price.toFixed(2)} a gallon the week of ${shortDate(r.t)}; the same week averaged $${r.avg.toFixed(2)} over the past ${n} years `
+      + `($${lo.price.toFixed(2)} in ${lo.year} to $${hi.price.toFixed(2)} in ${hi.year}). Not adjusted for inflation.`;
+    return { last: r, c, when, lo, hi, headline, dek, years: n,
+      cheaperThan: r.past.filter(x => Math.round(r.price * 100) < Math.round(x.price * 100)).length,
+      pricierThan: r.past.filter(x => Math.round(r.price * 100) > Math.round(x.price * 100)).length,
+      weeksAbove: rows.filter(x => x.price > x.avg).length, weeks: rows.length };
+  }
+
   function dateSince(t, lastT) {
     const d = new Date(t);
     return lastT - t > 300 * MS_DAY ? `${MONTHS[d.getUTCMonth()]} ${d.getUTCDate()}, ${d.getUTCFullYear()}` : shortDate(t);
@@ -835,6 +938,7 @@
     delta, freshness, extremeStations, sortMetroNames, mapsUrl,
     isoTime, seasonOf, seasonLabel, heatingSummary, seasonPoints, fillCost,
     shortDate, centsText, valueAt, readingAtOrBefore, trendStory, statewideStory, matchCity, cityStanding, changeLadder, chartFileName, holidayLine, wholesaleOutlook, gallonBreakdown, FUEL_TAXES, shoppingSavings, shoppingStory, EIA_KEEP_DAYS, midwestYear, regionCompare, mapFrames, VEHICLES, fillUp, NOTE_MAX, validNote, notesInWindow, HEATING_TANKS, sameWeekLastSeason, heatingStory, gapShare, gapContext, sharpestWeek, lastMoveAsBig,
+    AREAS, areaSeries, areaToday, seasonalNorm, seasonalStory,
     CITY_COORDS, CENTRAL_WI, LOCAL_ONLY, projectWI, PRICE_BINS, priceBin, rankMetros, centralShare,
   };
 })();

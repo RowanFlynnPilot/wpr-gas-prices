@@ -1040,6 +1040,77 @@ def update_history(data: dict, out_dir: str) -> bool:
 
 
 # ---------------------------------------------------------------------------
+# Station history
+# ---------------------------------------------------------------------------
+
+# Which stations were cheapest in each city, day by day (regular only), so the
+# widget can one day say "cheapest in Wausau on 26 of the last 30 days". Nothing
+# reads this file yet: it was started on 2026-12-12 because a track record is
+# only worth as many days as it has been kept. Stations are stored once, as
+# [name, address], and each day refers to them by position:
+#   {"stations": [["Costco", "423 N 17th Ave, Wausau"], ...],
+#    "days": {"12/12/26": {"method": 2, "cities": {"Wausau": [[0, 2.999], ...]}}}}
+STATION_HISTORY_TOP = 8      # every station gas_prices.json lists per city, so ties at the lowest price are all kept
+STATION_HISTORY_DAYS = 200   # about 3 KB a day; 200 days keeps the file near 600 KB
+
+
+def station_day(metros: dict, stations: list) -> dict:
+    """Today's cheapest stations in each fresh city: {city: [[station_index, price], ...]}.
+
+    `stations` is the file's [name, address] list; a station not seen before is
+    appended to it (the only side effect). Cities carried forward as stale are
+    left out, as they are from the price history.
+    """
+    index = {tuple(st): i for i, st in enumerate(stations)}
+    cities: dict = {}
+    for name, md in metros.items():
+        if md.get("stale"):
+            continue
+        rows = []
+        for st in (md.get("stations") or [])[:STATION_HISTORY_TOP]:
+            price = (st.get("prices") or {}).get("regular")
+            if price is None:
+                continue
+            key = (st.get("name", ""), st.get("address", ""))
+            if key not in index:
+                index[key] = len(stations)
+                stations.append(list(key))
+            rows.append([index[key], price])
+        if rows:
+            cities[name] = rows
+    return cities
+
+
+def update_station_history(data: dict, out_dir: str) -> bool:
+    """Record today's cheapest stations per city. Returns False if it refused.
+
+    Like update_history(), a file that exists but won't parse is left as it is
+    rather than replaced with an empty one.
+    """
+    path = os.path.join(out_dir, "station_history.json")
+    loaded = load_json_file(path)
+    if not isinstance(loaded, dict):
+        if os.path.exists(path) and os.path.getsize(path) > 2:
+            log.error("Station history exists (%d bytes) but could not be parsed — leaving it untouched",
+                      os.path.getsize(path))
+            return False
+        loaded = {}
+    stations = loaded.get("stations") if isinstance(loaded.get("stations"), list) else []
+    days = normalize_history_keys(loaded.get("days") or {})
+
+    cities = station_day(data.get("metros", {}), stations)
+    if cities:
+        days[data.get("price_date", central_date_key())] = {"method": data.get("method", 1), "cities": cities}
+    if len(days) > STATION_HISTORY_DAYS:
+        for k in sorted(days, key=history_key_date)[: len(days) - STATION_HISTORY_DAYS]:
+            del days[k]
+
+    write_json(path, {"stations": stations, "days": days})
+    log.info("Updated station history (%d days, %d stations)", len(days), len(stations))
+    return True
+
+
+# ---------------------------------------------------------------------------
 # Newsroom summary — a quotable, auto-generated blurb for WPR
 # ---------------------------------------------------------------------------
 
@@ -1549,6 +1620,7 @@ def main() -> None:
 
     gb_success = False
     history_written = True
+    stations_written = True
     suspects: list[str] = []
     run_health: dict | None = None
     # Set by the workflow when the published station data is already fresh and
@@ -1591,6 +1663,7 @@ def main() -> None:
             write_json(args.output, data, indent=2)
             log.info("Wrote gas prices to %s", args.output)
             history_written = update_history(data, out_dir)
+            stations_written = update_station_history(data, out_dir)
         else:
             # Reached when GasBuddy answered but every city came back empty (e.g. all
             # rate-limited). Same outcome as a hard failure: keep the station prices.
@@ -1618,6 +1691,8 @@ def main() -> None:
     problems.extend(suspects)
     if not history_written:
         problems.append("History file could not be parsed and was left untouched — restore it from git")
+    if not stations_written:
+        problems.append("Station history file could not be parsed and was left untouched — restore it from git")
     for problem in problems:
         log.warning("Source problem: %s", problem)
 

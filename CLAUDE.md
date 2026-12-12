@@ -125,7 +125,7 @@ Python scraper  ──▶  GitHub Actions cron  ──▶  static JSON in /docs
 | `.github/workflows/tests.yml` | CI: runs pytest on push/PR | Rarely |
 | `docs/index.html` | The widget UI, full 720px layout (reads the JSON) | Yes — design/colors |
 | `docs/index-compact.html` | Compact 360px widget variant for narrow embeds (same JSON) | Yes — keep in sync with index.html |
-| `docs/widget-logic.js` | Pure logic shared by both widgets (deltas, history ordering, station extremes, sorting, escaping, trend story, map bins) | Yes — with its tests; bump `?v=` in **all four** pages (index, compact, digest, social; now 24) |
+| `docs/widget-logic.js` | Pure logic shared by both widgets (deltas, history ordering, station extremes, sorting, escaping, trend story, map bins) | Yes — with its tests; bump `?v=` in **all four** pages (index, compact, digest, social; now 25) |
 | `docs/wi-outline.js` | Wisconsin outline path + projection constants for the Metro tab map | **Never by hand** — `scripts/build-wi-outline.py` generates it |
 | `scripts/build-wi-outline.py` | One-off: Natural Earth 1:10m states (lakes clipped) → projected, simplified `docs/wi-outline.js` | Rarely |
 | `tests/widget-logic.test.mjs` | Node tests for that file — evaluates the exact script the browser loads | Yes — when changing widget logic |
@@ -143,6 +143,7 @@ Python scraper  ──▶  GitHub Actions cron  ──▶  static JSON in /docs
 | `docs/wpr-logo.jpg` | WPR logo asset used by the digest card | Rarely |
 | `docs/gas_prices.json` | Main output | **Never by hand** — scraper owns it |
 | `docs/gas_prices_history.json` | Daily history, capped at 400 days | **Never by hand** |
+| `docs/station_history.json` | Each city's cheapest stations by day (regular), capped at 200 days; collected for a future track-record feature | **Never by hand** |
 | `docs/eia_weekly.json` | EIA weekly Midwest series (trends chart) | **Never by hand** |
 | `docs/eia_context.json` | EIA Midwest (with year-ago) and U.S. averages for all four fuels + WTI crude | **Never by hand** |
 | `docs/eia_heating.json` | EIA Wisconsin propane / heating oil (weekly, Oct–Mar) + natural gas (monthly) for the Home Heating tab | **Never by hand** |
@@ -505,6 +506,52 @@ Python scraper  ──▶  GitHub Actions cron  ──▶  static JSON in /docs
   an SVG drawn as an image cannot load web fonts. Heights after adding it
   (2026-12-11): Statewide 932/1039 at 343/288; Trends 906/947; Wausau city card
   945/985, all inside the published embed heights.
+- **Whose average: the state, Central Wisconsin or Wausau (from 2026-12-12).**
+  A small picker in the header, in place of the plain "State Avg" label (it costs
+  no height there), re-points the header price and its change, and on the
+  Statewide tab the headline, the 30-day line, the station spread cards and the
+  change ladder. `L.AREAS` defines the three; `L.areaSeries()` and `L.areaToday()`
+  compute them. An area is the **plain mean of its cities' averages** (history
+  holds no station counts; every city is 20 stations, so weights would be near
+  equal). Central Wisconsin is `L.CENTRAL_WI`: Wausau, Mosinee, Merrill, Stevens
+  Point, Wisconsin Rapids, Marshfield and Antigo - cities tracked the whole time
+  and none of `LOCAL_ONLY`, so the line never jumps because a town joined. A
+  member that missed a day lends its reading from up to 7 days back (same method
+  only); a day still short of a member has no figure, and an area with a member
+  missing the active fuel today falls back to the state (its option is disabled).
+  The choice is remembered (`localStorage` `wpr-gas-area`); `?area=central|wausau|state`
+  wins. The holiday line, the region strip and the newsroom blurb stay statewide.
+  The one-city card keeps its plain "City Avg" label. At 360px and under the
+  header drops "· Regular" to make room. Heights, Central Wisconsin (the longest
+  wording), Statewide tab: 1118/996/962/950/922/922/915px at frame widths
+  288/343/468/521/561/600/720 - inside the clamp (tightest: 10px spare at 521).
+  The kicker must stay on one line at 521px ("7 Central Wis. cities"; the longer
+  "average of 7..." wrapped and put the tab 3px over).
+- **"vs. 5 Years" on Price Trends (from 2026-12-12).** A third range button
+  (`trendRange === 0`, `?range=season`) swaps the Wisconsin chart for the
+  Midwest's last twelve months against the same weeks of the five years before:
+  a gray band for their range, a dashed line for their mean, the year's line on
+  top (`L.seasonalNorm()` on `eia_weekly.json`, which already holds the series
+  back to the 1990s; `L.seasonalStory()` for the headline, e.g. "Midwest regular
+  gas is 21 cents above the usual for early December"). It is the **Midwest's**
+  figure, labelled so everywhere: WPR's own record is far too short. Not adjusted
+  for inflation, and the dek says so. The second tile reads "Pricier than N of 5"
+  or "Cheaper than N of 5", whichever is the majority, so it never says "0 of 5".
+  This view leaves out the "what's in a gallon" block (it is about Wisconsin's
+  price today) and is shorter than the other two ranges at every width:
+  1035/951/915/830/819/834/772px at 288/343/468/521/561/600/720. The range
+  buttons use short labels ("6 Mo") at 360px and under so they stay on two rows;
+  the other ranges' heights did not change.
+- **Station history is being collected (from 2026-12-12); nothing reads it yet.**
+  `update_station_history()` writes `docs/station_history.json` on every
+  successful scrape: for each fresh city, the up-to-8 cheapest stations for
+  regular that `gas_prices.json` lists, as `[station index, price]` against a
+  `stations` list of `[name, address]`, with the day's `method`; capped at
+  `STATION_HISTORY_DAYS` (200, about 600 KB). It exists so a later feature can
+  say "cheapest in Wausau on 26 of the last 30 days" - a claim worth only as many
+  days as have been kept. Regular only. Like the price history it refuses to
+  overwrite a file it cannot parse (reported as a source problem), both runners
+  commit it, and the data contract checks its shape.
 - **Save chart also covers the metro map and the heating chart (2026-12-11).**
   `DL_TARGET` maps a button's kind to its SVG (`trends`, `spark`, `map`,
   `heating`). Those two charts keep their legends in HTML, which an exported

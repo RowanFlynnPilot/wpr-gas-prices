@@ -340,6 +340,7 @@ if (-not $SkipDigest) {
 $Tracked = @(
     'docs/gas_prices.json',
     'docs/gas_prices_history.json',
+    'docs/station_history.json',
     'docs/eia_weekly.json',
     'docs/eia_context.json',
     'docs/eia_heating.json',

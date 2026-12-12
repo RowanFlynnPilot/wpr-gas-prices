@@ -108,7 +108,7 @@ jobs:
             echo "Fresh data satisfies the widget contract."
           else
             echo "::error::Scraper output failed the widget data contract — restoring the previously published data files."
-            git checkout -- docs/gas_prices.json docs/gas_prices_history.json docs/eia_weekly.json docs/eia_context.json docs/eia_heating.json
+            git checkout -- docs/gas_prices.json docs/gas_prices_history.json docs/station_history.json docs/eia_weekly.json docs/eia_context.json docs/eia_heating.json
             echo "CONTRACT_FAILED=1" >> "$GITHUB_ENV"
           fi
 
@@ -138,6 +138,7 @@ jobs:
           git config user.email "actions@github.com"
           git add docs/gas_prices.json || true
           git add docs/gas_prices_history.json || true
+          git add docs/station_history.json || true
           git add docs/eia_weekly.json || true
           git add docs/eia_context.json || true
           git add docs/eia_heating.json || true

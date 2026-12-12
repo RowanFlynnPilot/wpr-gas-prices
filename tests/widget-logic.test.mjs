@@ -612,3 +612,75 @@ test('shoppingSavings: what each city\'s cheapest-to-priciest gap is worth on a 
   assert.equal(L.shoppingSavings({}, 'regular', 15).length, 0);
   assert.equal(L.shoppingSavings(metros, 'diesel', 15).length, 0);
 });
+
+test('areaSeries: an area is the mean of its cities, a missed day borrows, methods never mix', () => {
+  const central = L.AREAS.find(a => a.key === 'central'), state = L.AREAS.find(a => a.key === 'state');
+  const day = (base, skip = [], method = 2) => {
+    const e = { statewide: { regular: 3.0 }, method };
+    central.cities.forEach((c, i) => { if (!skip.includes(c)) e[c] = { regular: base + i * 0.01 }; });
+    return e;
+  };
+  const history = {
+    '12/01/26': day(3.00, [], 1),           // old method
+    '12/02/26': day(3.10),
+    '12/03/26': day(3.20, ['Antigo']),      // Antigo missed: borrows 12/02
+    '12/04/26': day(3.30),
+  };
+  const s = L.areaSeries(history, central, 'regular');
+  assert.equal([...s.map(p => p.key)].join(), ['12/01/26', '12/02/26', '12/03/26', '12/04/26'].join());
+  assert.equal(s[1].price, 3.13);           // 3.10 + mean(0..0.06)
+  // Six cities at 3.20+i/100 and Antigo's 3.16 from the day before.
+  assert.equal(s[2].price, Math.round((3.20 * 6 + 0.15 + 3.16) / 7 * 1000) / 1000);
+  // A city missing on the first day of a method has nothing to borrow: no figure.
+  const gap = { '12/01/26': day(3.00, [], 1), '12/02/26': day(3.10, ['Wausau']) };
+  assert.equal([...L.areaSeries(gap, central, 'regular').map(p => p.key)].join(), ['12/01/26'].join());
+  // Older than a week is not borrowed either.
+  const old = { '12/01/26': day(3.10), '12/10/26': day(3.20, ['Wausau']) };
+  assert.equal([...L.areaSeries(old, central, 'regular').map(p => p.key)].join(), ['12/01/26'].join());
+  // The state is the recorded statewide figure; one city never borrows.
+  assert.equal([...L.areaSeries(history, state, 'regular').map(p => p.price)].join(), [3, 3, 3, 3].join());
+  const wausau = L.AREAS.find(a => a.key === 'wausau');
+  assert.equal(L.areaSeries({ '12/02/26': day(3.10), '12/03/26': day(3.20, ['Wausau']) }, wausau, 'regular').length, 1);
+});
+
+test('areaToday: average, station extremes and metros for the area; null when a member is missing', () => {
+  const central = L.AREAS.find(a => a.key === 'central');
+  const metros = { Madison: { current_avg: { regular: 2.5 }, low: { regular: 2.0 }, high: { regular: 3.9 } } };
+  central.cities.forEach((c, i) => { metros[c] = { current_avg: { regular: 3 + i * 0.01 }, low: { regular: 2.9 - i * 0.01 }, high: { regular: 3.2 + i * 0.01 } }; });
+  const data = { statewide: { current_avg: { regular: 3.08 }, low: { regular: 2.0 }, high: { regular: 3.9 } }, metros };
+  const a = L.areaToday(data, central, 'regular');
+  assert.equal(a.price, 3.03);
+  assert.equal(a.low, 2.84);
+  assert.ok(Math.abs(a.high - 3.26) < 1e-9);
+  assert.equal(Object.keys(a.metros).sort().join(), [...central.cities].sort().join());
+  assert.equal(L.areaToday(data, central, 'diesel'), null);
+  assert.equal(L.areaToday(data, L.AREAS[0], 'regular').price, 3.08);
+  assert.equal(L.areaToday(data, L.AREAS[0], 'regular').low, 2.0);
+});
+
+test('seasonalNorm + seasonalStory: this week against the same week in the five years before', () => {
+  const W = 7 * 864e5, end = Date.UTC(2026, 11, 7);
+  // Six years and a bit of weekly points: each calendar year sits at its own level.
+  const level = { 2020: 2.0, 2021: 3.0, 2022: 4.0, 2023: 3.2, 2024: 3.0, 2025: 2.8, 2026: 3.17 };
+  const series = [];
+  for (let t = end - 330 * W; t <= end; t += W) series.push({ t, price: level[new Date(t).getUTCFullYear()] });
+  const rows = L.seasonalNorm(series);
+  assert.equal(rows.length, 53);
+  const r = rows.at(-1);
+  assert.equal(r.price, 3.17);
+  assert.equal(r.lo, 2.8);
+  assert.equal(r.hi, 4.0);
+  assert.ok(Math.abs(r.avg - 3.2) < 1e-9);
+  assert.equal(r.past.map(p => p.year).join(), '2025,2024,2023,2022,2021');
+  const s = L.seasonalStory(rows, 'regular');
+  assert.equal(s.c, -3);
+  assert.equal(s.headline, 'Midwest regular gas is about where it usually is in early December');
+  assert.match(s.dek, /^\$3\.17 a gallon the week of Dec 7; the same week averaged \$3\.20 over the past 5 years \(\$2\.80 in 2025 to \$4\.00 in 2022\)\. Not adjusted for inflation\.$/);
+  assert.equal(s.cheaperThan, 2);     // lower than 2022 and 2023 only
+  assert.equal(s.pricierThan, 3);
+  const high = series.map(p => (p.t === end ? { t: p.t, price: 3.75 } : p));
+  assert.equal(L.seasonalStory(L.seasonalNorm(high), 'diesel').headline, 'Midwest diesel is 55¢ above the usual for early December');
+  // Too little history for five full years back: no comparison at all.
+  assert.equal(L.seasonalNorm(series.slice(-200)), null);
+  assert.equal(L.seasonalStory(null, 'regular'), null);
+});

@@ -181,9 +181,10 @@ widget on a particular view, for example inside a story about heating costs:
 | Add to the address | Opens on |
 | --- | --- |
 | `?tab=heating` | Home Heating (`&heat=heating_oil` for the heating-oil chart) |
-| `?tab=trends` | Price Trends (`&range=12` for 12 months) |
+| `?tab=trends` | Price Trends (`&range=12` for 12 months, `&range=season` for this year against the past five) |
 | `?tab=metro` | By Metro Area (map, calculator, city list) |
 | `&fuel=diesel` | Any tab, on that fuel: `regular`, `mid_grade`, `premium`, `diesel` |
+| `&area=central` | Leads with the Central Wisconsin average (Wausau, Mosinee, Merrill, Stevens Point, Wisconsin Rapids, Marshfield, Antigo) instead of the state's; `wausau` for Wausau alone. Readers can also switch with the picker beside the price |
 
 The same addresses work as plain links. Each tab is a different height, so an embed
 that opens on one needs its own height (measured Oct 25, 2026, with room for the
