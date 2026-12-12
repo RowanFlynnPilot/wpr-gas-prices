@@ -804,20 +804,26 @@ def weekly_benchmark(entries: list | None) -> dict | None:
 
 
 # Wholesale (spot) prices: EIA's daily Gulf Coast series, the nearest thing to a
-# leading indicator it publishes. Measured 2026-12-11 over five years of data: a
-# weekly wholesale move of 5 cents or more was followed by the Midwest retail
-# average moving the same way the next week 132 times in 189 for gasoline and
-# 145 in 201 for diesel (about 7 in 10). EIA has no Chicago series.
+# leading indicator it publishes. The week's move is the average of the last
+# five trading days against the five before: a single day against a single day
+# put a one-day spike straight into the figure (diesel read -52 cents on
+# 2026-12-08 because 12-01 was a spike; the averages say -29). Measured
+# 2026-12-12 over five years of data, on those averages: a move of 5 cents or
+# more was followed by the Midwest retail average moving the same way the next
+# week 127 times in 193 for gasoline and 143 in 205 for diesel (about 2 in 3).
+# EIA has no Chicago series.
 WHOLESALE_SERIES = {"gasoline": "EER_EPMRU_PF4_RGC_DPG", "diesel": "EER_EPD2DXL0_PF4_RGC_DPG"}
-WHOLESALE_WEEK_SLACK_DAYS = 3
+WHOLESALE_WINDOW_DAYS = 5      # trading days in each average
+WHOLESALE_MAX_SPAN_DAYS = 21   # calendar days the two windows may cover (two weeks plus holidays)
 
 
 def spot_week_change(rows: list) -> dict | None:
-    """Latest daily spot price and the price a week before it. Pure.
+    """This week's average daily spot price and the week before's. Pure.
 
-    {"price", "as_of", "week_ago", "week_ago_as_of"}; markets close on weekends
-    and holidays, so "a week before" is the trading day nearest seven days back,
-    within WHOLESALE_WEEK_SLACK_DAYS. None when either end is missing.
+    {"price", "as_of", "prior", "prior_as_of"}: the mean of the last
+    WHOLESALE_WINDOW_DAYS trading days (ending as_of) and of the trading days
+    before those (ending prior_as_of). None with fewer than two full windows,
+    or when a gap in the series stretches them past WHOLESALE_MAX_SPAN_DAYS.
     """
     pts = []
     for r in rows or []:
@@ -825,16 +831,16 @@ def spot_week_change(rows: list) -> dict | None:
             pts.append((date.fromisoformat(r["period"]), float(r["value"])))
         except (KeyError, TypeError, ValueError):
             continue
-    if not pts:
-        return None
     pts.sort()
-    last_day, last_price = pts[-1]
-    target = last_day - timedelta(days=7)
-    day, price = min(pts, key=lambda p: abs((p[0] - target).days))
-    if abs((day - target).days) > WHOLESALE_WEEK_SLACK_DAYS:
+    n = WHOLESALE_WINDOW_DAYS
+    if len(pts) < 2 * n:
         return None
-    return {"price": round(last_price, 3), "as_of": last_day.isoformat(),
-            "week_ago": round(price, 3), "week_ago_as_of": day.isoformat()}
+    prior, last = pts[-2 * n:-n], pts[-n:]
+    if (last[-1][0] - prior[0][0]).days > WHOLESALE_MAX_SPAN_DAYS:
+        return None
+    mean = lambda window: round(sum(v for _, v in window) / len(window), 3)
+    return {"price": mean(last), "as_of": last[-1][0].isoformat(),
+            "prior": mean(prior), "prior_as_of": prior[-1][0].isoformat()}
 
 
 def load_midwest(out_dir: str) -> dict:
@@ -851,8 +857,9 @@ def fetch_eia_context(out_dir: str) -> None:
       national  per fuel, the latest weekly U.S. average
       nearby    Minnesota and the Chicago area, latest weekly gasoline averages
       wti       WTI crude spot
-      wholesale gasoline and diesel spot prices on the Gulf Coast, with the
-                price a week earlier (the "where prices are heading" line)
+      wholesale gasoline and diesel spot prices on the Gulf Coast: the average
+                of the last five trading days and of the five before (the
+                "where prices are heading" line)
 
     Each part is independent: one that fails keeps its previous values.
     """

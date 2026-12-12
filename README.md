@@ -204,11 +204,11 @@ average, and how Midwest prices compare with a year ago (EIA). It appears and
 disappears by itself.
 
 **Where prices are heading.** When wholesale gasoline (or diesel) on the Gulf
-Coast moved 5 cents or more over the past week, the Statewide tab shows a
+Coast averaged 5 cents or more above or below the week before, the Statewide tab shows a
 "Wholesale, past week" chip, the Price Trends tab a short line, and the
 newsletter card a sentence. Pump prices tend to follow wholesale prices: over
 the past five years the Midwest average moved the same way the following week
-about 7 times in 10. It is a signal, not a forecast, and it says nothing when
+about 2 times in 3. It is a signal, not a forecast, and it says nothing when
 the week's move was small. Source: EIA daily spot prices.
 
 **Minnesota and Chicago.** The "Wisconsin and the region" line on the Statewide

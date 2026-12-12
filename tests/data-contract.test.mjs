@@ -120,11 +120,13 @@ test('eia_weekly.json + eia_context.json: the Trends chart and context strip', (
       assert.ok(['regular', 'mid_grade', 'premium'].includes(fuel) && b.price > 1 && b.price < 10 && ISO_DAY.test(b.as_of), `nearby ${place} ${fuel}`);
     }
   }
-  // Wholesale prices arrive with the first run after 2026-12-11; when present they must be usable.
+  // Wholesale prices: when present they must be usable. `prior` (the average of
+  // the five trading days before) arrives with the first run after 2026-12-12;
+  // a block without it is simply not shown.
   for (const [kind, w] of Object.entries(ctx.wholesale || {})) {
     assert.ok(['gasoline', 'diesel'].includes(kind), `wholesale kind ${kind}`);
-    assert.ok(w.price > 0.5 && w.price < 10 && w.week_ago > 0.5 && w.week_ago < 10, `wholesale ${kind} prices`);
-    assert.ok(ISO_DAY.test(w.as_of) && ISO_DAY.test(w.week_ago_as_of), `wholesale ${kind} dates`);
+    assert.ok(w.price > 0.5 && w.price < 10 && ISO_DAY.test(w.as_of), `wholesale ${kind} price`);
+    if ('prior' in w) assert.ok(w.prior > 0.5 && w.prior < 10 && ISO_DAY.test(w.prior_as_of), `wholesale ${kind} earlier average`);
   }
 });
 

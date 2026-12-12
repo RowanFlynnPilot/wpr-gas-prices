@@ -371,17 +371,24 @@ def test_weekly_benchmark_pairs_the_latest_week_with_the_same_week_last_year():
     assert s.weekly_benchmark([{"date": "bad", "price": 1}, {"price": 2}]) is None
 
 
-def test_spot_week_change_pairs_the_latest_day_with_a_week_before():
-    rows = [{"period": d, "value": v} for d, v in [
-        ("2026-11-30", "2.433"), ("2026-12-01", "2.532"), ("2026-12-02", "2.564"),
-        ("2026-12-03", "2.495"), ("2026-12-04", "2.443"), ("2026-12-07", "2.416"), ("2026-12-08", "2.479")]]
-    assert s.spot_week_change(rows) == {"price": 2.479, "as_of": "2026-12-08",
-                                        "week_ago": 2.532, "week_ago_as_of": "2026-12-01"}
-    # A week back falls on a holiday or weekend: the nearest trading day stands in
-    # (the earlier one when two are equally near).
-    assert s.spot_week_change([r for r in rows if r["period"] != "2026-12-01"])["week_ago_as_of"] == "2026-11-30"
-    # Nothing within three days of a week back: no comparison, not a wrong one.
-    assert s.spot_week_change(rows[-2:]) is None
+DIESEL_SPOT = [("2026-11-24", "3.636"), ("2026-11-25", "3.623"), ("2026-11-27", "3.649"), ("2026-11-30", "3.562"),
+               ("2026-12-01", "3.737"), ("2026-12-02", "3.607"), ("2026-12-03", "3.423"), ("2026-12-04", "3.307"),
+               ("2026-12-07", "3.21"), ("2026-12-08", "3.217")]
+
+
+def test_spot_week_change_averages_the_last_five_trading_days_and_the_five_before():
+    rows = [{"period": d, "value": v} for d, v in DIESEL_SPOT]
+    # One day against one day read -52 cents here (12-01 was a one-day spike).
+    assert s.spot_week_change(rows) == {"price": 3.353, "as_of": "2026-12-08",
+                                        "prior": 3.641, "prior_as_of": "2026-12-01"}
+    # Older days in the response are ignored; order does not matter.
+    extra = [{"period": "2026-11-20", "value": "9.9"}] + rows[::-1]
+    assert s.spot_week_change(extra) == s.spot_week_change(rows)
+    # Fewer than two full windows: no comparison, not a thin one.
+    assert s.spot_week_change(rows[1:]) is None
+    # A hole in the series would compare this week with a month ago: nothing.
+    holed = [{"period": "2026-10-2%d" % i, "value": "3.9"} for i in range(5)] + rows[5:]
+    assert s.spot_week_change(holed) is None
     assert s.spot_week_change([]) is None and s.spot_week_change(None) is None
     assert s.spot_week_change([{"period": "bad", "value": 1}, {"value": 2}, {"period": "2026-12-08", "value": None}]) is None
 
@@ -412,15 +419,14 @@ def test_eia_context_holds_wholesale_prices(tmp_path, monkeypatch):
     def fake_get(url, params=None, timeout=None):
         if "frequency=daily" not in url:
             return _EiaResp({"response": {"data": []}})
-        rows = []
-        for code, now, then in ((s.WHOLESALE_SERIES["gasoline"], 2.48, 2.53), (s.WHOLESALE_SERIES["diesel"], 3.22, 3.74)):
-            rows += [{"period": "2026-12-08", "series": code, "value": now}, {"period": "2026-12-01", "series": code, "value": then}]
+        rows = [{"period": d, "series": s.WHOLESALE_SERIES["diesel"], "value": v} for d, v in DIESEL_SPOT]
+        rows += [{"period": d, "series": s.WHOLESALE_SERIES["gasoline"], "value": "2.5"} for d, _ in DIESEL_SPOT]
         return _EiaResp({"response": {"data": rows}})
     monkeypatch.setattr(s.requests, "get", fake_get)
     s.fetch_eia_context(str(tmp_path))
     out = json.loads((tmp_path / "eia_context.json").read_text(encoding="utf-8"))
-    assert out["wholesale"]["gasoline"] == {"price": 2.48, "as_of": "2026-12-08", "week_ago": 2.53, "week_ago_as_of": "2026-12-01"}
-    assert out["wholesale"]["diesel"]["week_ago"] == 3.74
+    assert out["wholesale"]["gasoline"] == {"price": 2.5, "as_of": "2026-12-08", "prior": 2.5, "prior_as_of": "2026-12-01"}
+    assert out["wholesale"]["diesel"]["prior"] == 3.641
     # A later run where the request fails keeps these values.
     def failing(url, params=None, timeout=None):
         raise s.requests.exceptions.ReadTimeout("read timed out")
