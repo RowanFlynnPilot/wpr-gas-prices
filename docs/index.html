@@ -397,7 +397,7 @@
     .wpr-gas-hero-price { min-width:0; flex:none; }
     .wpr-gas-hero-label { font-size:8px; letter-spacing:0.4px; }
     .wpr-hero-fuel { display:none; }   /* the pressed fuel button below says it; the area picker needs the room */
-    .wpr-area-sel { padding:3px 2px 3px 6px; }
+    .wpr-area-sel { padding:3px 2px 3px 6px; margin:0 0 3px; }
     .wpr-gas-hero-value { font-size:26px !important; }
     .wpr-gas-hero-change { font-size:10px; white-space:nowrap; }
     .wpr-gas-tab { font-size:11px !important; }
@@ -406,6 +406,7 @@
   }
   @media (max-width:520px) {
     .wpr-gas-hero-value { font-size:30px; }
+    .wpr-area-sel { margin:0 0 2px; }
     .wpr-gas-tab { font-size:12px; padding:10px 2px; }
     .wpr-heat-card { padding:11px 10px 10px; }
     .wpr-heat-card-value { font-size:26px; }
@@ -904,7 +905,7 @@
     return t == null ? '' : `Since ${L.shortDate(t)}, WPR averages the 20 stations nearest each city's center, `
       + 'so earlier readings aren\'t comparable. Trend comparisons return as new readings build up.';
   }
-  function methodMark(X, t0, t1, T, H, B, fs) {
+  function methodMark(X, t0, t1, T, H, B, fs, avoid = []) {
     const t = methodT();
     if (t == null || t <= t0 || t > t1) return '';
     const x = X(t).toFixed(1), words = 'in-town prices from here';
@@ -912,7 +913,9 @@
     // end of the line, its dot and its labels live there); no words at all when
     // neither side has room, rather than over the price scale.
     const w = textW(words, fs - 1.5, 400);
-    const right = +x + 4 + w <= X(t1) - 14, left = !right && +x - 4 - w >= X(t0) + 2;
+    // `avoid`: boxes of labels already placed ({x0, x1, y0, y1}); the words give way.
+    const clear = (a, b) => !avoid.some(r => a < r.x1 + 4 && b > r.x0 - 4 && H - B - 5 - fs < r.y1 && H - B - 3 > r.y0);
+    const right = +x + 4 + w <= X(t1) - 14 && clear(+x + 4, +x + 4 + w), left = !right && +x - 4 - w >= X(t0) + 2 && clear(+x - 4 - w, +x - 4);
     return `<line x1="${x}" x2="${x}" y1="${T}" y2="${H - B}" class="wpr-method-line"><title>${words}</title></line>`
       + (right || left ? `<text x="${(+x + (left ? -4 : 4)).toFixed(1)}" y="${H - B - 5}" text-anchor="${left ? 'end' : 'start'}" class="wpr-tr-note wpr-tr-halo" style="font-size:${fs - 1.5}px">${words}</text>` : '');
   }
@@ -983,7 +986,7 @@
       + `<path d="${line}" class="wpr-tr-line wpr-draw" pathLength="1"/>`;
     const ex = X(last.t), ey = Y(last.price);
     // High/low labels beside their points, clear of the end label and the axis.
-    svg += methodMark(X, t0, lastT, T, H, B, fs);
+    const placed = [];
     for (const [p, word] of [[highLbl, 'High'], [lowLbl, 'Low']]) {
       if (!p || p === last || p === first) continue;
       const x = X(p.t), y = Y(p.price), text = `${word} ${money2(p.price)}`, w = textW(text, fs - 1, 400);
@@ -991,9 +994,12 @@
       let tx = x, ty = word === 'High' ? y - 8 : y + 4, anchor = 'middle';
       if (word === 'Low' || nearEnd) { anchor = x + 8 + w < (nearEnd ? ex - 10 : W - R) ? 'start' : 'end'; tx = anchor === 'start' ? x + 8 : x - 8; ty = y + 4; }
       if (ty - fs < T) ty = y + 16;
+      const lx0 = anchor === 'middle' ? tx - w / 2 : anchor === 'start' ? tx : tx - w;
+      placed.push({ x0: lx0, x1: lx0 + w, y0: ty - fs, y1: ty + 3 });
       svg += `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="3" class="wpr-tr-lowdot"/>`
         + `<text x="${tx.toFixed(1)}" y="${ty.toFixed(1)}" text-anchor="${anchor}" class="wpr-tr-note wpr-tr-halo" style="font-size:${fs - 1}px">${text}</text>`;
     }
+    svg += methodMark(X, t0, lastT, T, H, B, fs, placed);
     svg += `<circle cx="${ex.toFixed(1)}" cy="${ey.toFixed(1)}" r="5" class="wpr-tr-enddot"/>`
       + `<text x="${(ex + 10).toFixed(1)}" y="${(ey + 1).toFixed(1)}" class="wpr-tr-endlbl" style="font-size:13px">${money2(last.price)}</text>`
       + `<text x="${(ex + 10).toFixed(1)}" y="${(ey + 15).toFixed(1)}" class="wpr-tr-note" style="font-size:${fs - 1}px">today</text>`;
