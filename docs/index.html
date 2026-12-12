@@ -295,7 +295,8 @@
   .wpr-tr-gap-below { fill:rgba(62,132,122,0.14); }
   .wpr-tr-norm { fill:rgba(26,26,26,0.085); }
   .wpr-hg { margin-top:10px; }
-  .wpr-hg-svg { display:block; width:100%; height:auto; touch-action:pan-y; outline-offset:3px; }
+  .wpr-hg-svg { display:block; width:100%; height:auto; touch-action:pan-y; outline:none; }
+  .wpr-hg-svg:focus-visible { outline:2px solid var(--accent); outline-offset:3px; border-radius:4px; }
   .wpr-hg-lbl { fill:var(--ink); } .wpr-hg-lbl.me { font-weight:700; }
   .wpr-hg-ax { fill:var(--ink-faint); } .wpr-hg-p { fill:var(--ink-light); font-variant-numeric:tabular-nums lining-nums; }
   .wpr-hg-cur { fill:none; stroke:var(--ink); stroke-width:1.5; pointer-events:none; }
