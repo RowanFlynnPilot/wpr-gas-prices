@@ -577,8 +577,8 @@ Python scraper  ──▶  GitHub Actions cron  ──▶  static JSON in /docs
   row at 720px): diesel, 6 months / 5 years / gap:
   1116/1012/1005, 1041/950/973, 977/893/899, 912/830/837, 948/819/826,
   948/809/854, 893/809/834px at frame widths 288/343/468/521/561/600/720 - inside
-  the main and Trends-only clamps (tightest: 8px spare at 468, 12px at 561 and
-  600). On 360px frames and under the four use "6 Mo / 12 Mo / 5 Yrs / Gap" to
+  the main and Trends-only clamps (tightest: 468, where the live page measured
+  981px the same hour, 4px spare; 12px at 561 and 600). On 360px frames and under the four use "6 Mo / 12 Mo / 5 Yrs / Gap" to
   stay on two rows.
 - **The header drops the fuel name at 520px and under** (was 360px). Beside the
   area picker it wrapped to a line of its own and made the header 14px taller,
