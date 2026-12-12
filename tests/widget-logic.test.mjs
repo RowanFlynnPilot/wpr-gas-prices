@@ -684,3 +684,54 @@ test('seasonalNorm + seasonalStory: this week against the same week in the five 
   assert.equal(L.seasonalNorm(series.slice(-200)), null);
   assert.equal(L.seasonalStory(null, 'regular'), null);
 });
+
+test('heatGrid + heatStory: each city on each day against that day\'s state average', () => {
+  const history = {
+    '11/20/26': { statewide: { regular: 3.00 }, A: { regular: 9.99 } },                 // method 1: never mixed in
+    '12/01/26': { method: 2, statewide: { regular: 3.00 }, A: { regular: 3.20 }, B: { regular: 2.80 }, C: { regular: 3.02 }, D: { regular: 3.01 } },
+    '12/02/26': { method: 2, statewide: { regular: 3.10 }, A: { regular: 3.30 }, B: { regular: 2.90 }, D: { regular: 3.11 } },
+    '12/03/26': { method: 2, statewide: { regular: 3.20 }, A: { regular: 3.36 }, B: { regular: 3.02 }, C: { regular: 3.20 }, D: { regular: 3.21 }, New: { regular: 3.90 } },
+  };
+  const g = L.heatGrid(history, 'regular');
+  assert.equal(g.days.map(d => d.key).join(), '12/01/26,12/02/26,12/03/26');
+  // Priciest first by average gap; cities short of readings follow, in the same order.
+  assert.equal(g.rows.map(r => r.name).join(), 'A,D,B,New,C');
+  const a = g.rows[0];
+  assert.equal(a.cells.map(c => c.c).join(), '20,20,16');
+  assert.equal(a.cells.map(c => c.bin).join(), '4,4,4');
+  assert.equal(g.rows[4].cells[1], null);                       // C missed 12/02
+  assert.equal(g.rows[2].cells.map(c => c.bin).join(), '0,0,0');
+  const s = L.heatStory(g, 'regular');
+  // "New" has one day of three, so it cannot lead the headline.
+  assert.equal(s.headline, 'A has averaged 19¢ above the state over 3 days, B 19¢ below');
+  assert.ok(s.dek.endsWith('2 cities were above the state average every day and 1 below it every day.'));
+  assert.equal(L.heatGrid({ '12/01/26': { method: 2, statewide: { regular: 3 }, A: { regular: 3 } } }, 'regular'), null);
+  assert.equal(L.heatGrid(history, 'diesel'), null);
+});
+
+test('dieselGap + dieselGapStory: the gap now, the usual gap, and the widest week', () => {
+  const WEEK = 7 * 864e5, t0 = Date.UTC(2015, 0, 5);
+  const n = 620;                                    // nearly 12 years of weeks
+  const regular = Array.from({ length: n }, (_, i) => ({ t: t0 + i * WEEK, price: 3.00 }));
+  // 50 cents apart, except one early spike (outside the window) and a wide finish.
+  const diesel = regular.map((p, i) => ({ t: p.t, price: 3.50 + (i === 100 ? 2.50 : 0) + (i >= n - 4 ? 1.00 : 0) + (i === n - 2 ? 0.40 : 0) }));
+  const g = L.dieselGap(diesel, regular);
+  assert.ok(g.rows.length >= 260 && g.rows.length <= 262);
+  assert.ok(Math.abs(g.last.gap - 1.5) < 1e-9);
+  assert.equal(g.widest.t, t0 + (n - 2) * WEEK);    // widest of the window
+  assert.equal(g.record.t, t0 + 100 * WEEK);        // but not of the record
+  assert.equal(g.since.t, t0 + (n - 2) * WEEK);     // last week at least as wide as now
+  const s = L.dieselGapStory(g, { diesel: 5.157, regular: 3.077 });
+  assert.equal(s.c, 150);
+  assert.equal(s.usual, 52);
+  assert.equal(s.headline, 'Midwest diesel costs $1.50 more than regular, more than twice the usual gap');
+  assert.ok(s.dek.includes('averaged 52¢ over the past 5 years') && s.dek.includes('widest at $1.90'));
+  assert.ok(!s.dek.includes('back to'));            // not the record, so no record claim
+  assert.ok(s.dek.endsWith("In Wisconsin today it is $2.08, by WPR's tracking."));
+  // A flat gap is "about the usual"; the widest week of all time is called the record.
+  const flat = regular.map(p => ({ t: p.t, price: p.price + 0.5 }));
+  assert.equal(L.dieselGapStory(L.dieselGap(flat, regular)).headline, 'Midwest diesel costs 50¢ more than regular, about the usual gap');
+  const rec = regular.map((p, i) => ({ t: p.t, price: p.price + (i === n - 3 ? 2 : 0.5) }));
+  assert.ok(L.dieselGapStory(L.dieselGap(rec, regular)).dek.includes("the most in EIA's weekly figures back to 2015."));
+  assert.equal(L.dieselGap(diesel.slice(-100), regular), null);   // under five years
+});

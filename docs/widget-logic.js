@@ -881,6 +881,90 @@
       weeksAbove: rows.filter(x => x.price > x.avg).length, weeks: rows.length };
   }
 
+  // ── City-by-day grid (Metro tab) ──
+  // Every city on every day of the last `days`, each against THAT day's statewide
+  // average: who is reliably dear or cheap, and for how long. Same-method days
+  // only. Rows run priciest to cheapest by their average gap; a city with no
+  // reading on a day has a null cell (stale cities are not written to history).
+  // A city read on fewer than four days in five (`full: false`, a town added
+  // last week) sorts after the rest: two days' average is not a ranking.
+  function heatGrid(history, fuel, days = 30) {
+    const keys = sortedHistoryKeys(history);
+    if (!keys.length) return null;
+    const lastKey = keys[keys.length - 1], lastT = historyKeyTime(lastKey), m = methodOf(history[lastKey]);
+    const cols = keys.filter(k => historyKeyTime(k) >= lastT - (days - 1) * MS_DAY && methodOf(history[k]) === m
+      && typeof history[k]?.statewide?.[fuel] === 'number')
+      .map(k => ({ key: k, t: historyKeyTime(k), avg: history[k].statewide[fuel] }));
+    if (cols.length < 3) return null;
+    const need = Math.max(3, Math.ceil(cols.length * 0.8));
+    const names = new Set();
+    for (const c of cols) for (const n of Object.keys(history[c.key])) if (n !== 'statewide' && n !== 'method' && typeof history[c.key][n]?.[fuel] === 'number') names.add(n);
+    const rows = [...names].map(name => {
+      const cells = cols.map(c => {
+        const price = history[c.key][name]?.[fuel];
+        return typeof price === 'number' ? { price, c: Math.round((price - c.avg) * 100), bin: priceBin(price, c.avg) } : null;
+      });
+      const have = cells.filter(Boolean);
+      return { name, cells, n: have.length, full: have.length >= need, mean: have.reduce((a, x) => a + x.c, 0) / have.length,
+        above: have.filter(x => x.c > 0).length, below: have.filter(x => x.c < 0).length };
+    }).sort((a, b) => b.full - a.full || b.mean - a.mean || a.name.localeCompare(b.name));
+    return rows.length ? { days: cols, rows } : null;
+  }
+  // The headline names the two ends; only cities read on most of the days count,
+  // so a town tracked for two days can't lead.
+  function heatStory(grid, fuel) {
+    if (!grid) return null;
+    const n = grid.days.length, full = grid.rows.filter(r => r.full);
+    if (full.length < 2) return null;
+    const top = full[0], bottom = full[full.length - 1];
+    const cents = r => centsText(Math.round(r.mean) / 100);
+    const everyAbove = full.filter(r => r.above === r.n).length, everyBelow = full.filter(r => r.below === r.n).length;
+    const headline = top.mean >= 1 && bottom.mean <= -1
+      ? `${top.name} has averaged ${cents(top)} above the state over ${n} days, ${bottom.name} ${cents(bottom)} below`
+      : `City ${FUEL_PHRASE[fuel] || fuel} prices have stayed close to the state average for ${n} days`;
+    const were = k => `${k} ${k === 1 ? 'city was' : 'cities were'}`;
+    const dek = [`Each square is one city on one day, colored by its gap to that day's statewide average.`,
+      everyAbove && everyBelow ? `${were(everyAbove)} above the state average every day and ${everyBelow} below it every day.`
+        : everyAbove ? `${were(everyAbove)} above the state average every day.` : everyBelow ? `${were(everyBelow)} below the state average every day.` : '']
+      .filter(Boolean).join(' ');
+    return { top, bottom, days: n, everyAbove, everyBelow, headline, dek };
+  }
+
+  // ── Diesel against regular (Price Trends, diesel only) ──
+  // The gap between EIA's weekly Midwest diesel and regular averages: the last
+  // `years` as rows, with the window's average and widest week, the widest week
+  // in the whole record, and the last earlier week at least as wide as now.
+  function dieselGap(diesel, regular, years = 5) {
+    if (!Array.isArray(diesel) || !Array.isArray(regular)) return null;
+    const reg = new Map(regular.map(p => [p.t, p.price]));
+    const all = diesel.filter(p => reg.has(p.t)).map(p => ({ t: p.t, price: p.price, regular: reg.get(p.t), gap: p.price - reg.get(p.t) }));
+    if (all.length < 2) return null;
+    const last = all[all.length - 1], rows = all.filter(p => p.t >= last.t - years * MS_YEAR);
+    if (rows.length < 2 || last.t - rows[0].t < (years - 0.1) * MS_YEAR) return null;
+    const widest = arr => arr.reduce((a, p) => (p.gap > a.gap ? p : a));
+    let since = null;
+    for (let i = all.length - 2; i >= 0; i--) if (all[i].gap >= last.gap - 0.0005) { since = all[i]; break; }
+    return { rows, last, years, avg: rows.reduce((a, p) => a + p.gap, 0) / rows.length,
+      widest: widest(rows), record: widest(all), since, firstYear: new Date(all[0].t).getUTCFullYear() };
+  }
+  // `wi`: Wisconsin's averages today ({ diesel, regular }, WPR's own), optional.
+  function dieselGapStory(g, wi) {
+    if (!g) return null;
+    const r = g.last, y = t => new Date(t).getUTCFullYear();
+    const c = Math.round(r.price * 100) - Math.round(r.regular * 100), usual = Math.round(g.avg * 100);   // displayed cents
+    const text = v => centsText(v / 100), week = t => `${shortDate(t)}, ${y(t)}`;
+    const headline = `Midwest diesel costs ${text(c)} more than regular`
+      + (c >= usual * 2 ? ', more than twice the usual gap' : c - usual >= 10 ? `, ${text(c - usual)} more than usual`
+        : usual - c >= 10 ? `, ${text(usual - c)} less than usual` : ', about the usual gap');
+    const wide = Math.round(g.widest.price * 100) - Math.round(g.widest.regular * 100), isRecord = g.record.t === g.widest.t;
+    const wiC = wi && typeof wi.diesel === 'number' && typeof wi.regular === 'number'
+      ? Math.round(wi.diesel * 100) - Math.round(wi.regular * 100) : null;
+    const dek = `The gap averaged ${text(usual)} over the past ${g.years} years and was widest at ${text(wide)} the week of ${week(g.widest.t)}`
+      + (isRecord ? `, the most in EIA's weekly figures back to ${g.firstYear}.` : '.')
+      + (wiC != null ? ` In Wisconsin today it is ${text(wiC)}, by WPR's tracking.` : '');
+    return { c, usual, wide, wiC, isRecord, headline, dek };
+  }
+
   function dateSince(t, lastT) {
     const d = new Date(t);
     return lastT - t > 300 * MS_DAY ? `${MONTHS[d.getUTCMonth()]} ${d.getUTCDate()}, ${d.getUTCFullYear()}` : shortDate(t);
@@ -939,6 +1023,7 @@
     isoTime, seasonOf, seasonLabel, heatingSummary, seasonPoints, fillCost,
     shortDate, centsText, valueAt, readingAtOrBefore, trendStory, statewideStory, matchCity, cityStanding, changeLadder, chartFileName, holidayLine, wholesaleOutlook, gallonBreakdown, FUEL_TAXES, shoppingSavings, shoppingStory, EIA_KEEP_DAYS, midwestYear, regionCompare, mapFrames, VEHICLES, fillUp, NOTE_MAX, validNote, notesInWindow, HEATING_TANKS, sameWeekLastSeason, heatingStory, gapShare, gapContext, sharpestWeek, lastMoveAsBig,
     AREAS, areaSeries, areaToday, seasonalNorm, seasonalStory,
+    heatGrid, heatStory, dieselGap, dieselGapStory,
     CITY_COORDS, CENTRAL_WI, LOCAL_ONLY, projectWI, PRICE_BINS, priceBin, rankMetros, centralShare,
   };
 })();

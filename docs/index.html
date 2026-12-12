@@ -57,6 +57,9 @@
   .wpr-gas-unavailable { text-align:center; padding:48px 20px; color:var(--ink-light); font-size:14px; line-height:1.7; }
   .wpr-gas-hero-price { text-align:right; min-width:130px; }
   .wpr-gas-hero-label { font-size:9px; text-transform:uppercase; letter-spacing:0.8px; color:rgba(255,255,255,0.5); }
+  /* Beside the area picker the fuel name wrapped to a line of its own under ~520px
+     (it made the header 14px taller); the pressed fuel button below says it. */
+  @media (max-width:520px) { .wpr-hero-fuel { display:none; } }
   .wpr-gas-hero-value { font-family:'Playfair Display',Georgia,serif; font-size:38px; font-weight:700; line-height:1; }
   .wpr-gas-hero-change { font-size:11px; font-weight:600; margin-top:2px; }
   .wpr-gas-hero-change .up { color:#ff8a80; }
@@ -291,6 +294,13 @@
   .wpr-tr-halo { paint-order:stroke; stroke:var(--paper); stroke-width:4px; stroke-linejoin:round; }
   .wpr-tr-gap-below { fill:rgba(62,132,122,0.14); }
   .wpr-tr-norm { fill:rgba(26,26,26,0.085); }
+  .wpr-hg { margin-top:10px; }
+  .wpr-hg-svg { display:block; width:100%; height:auto; touch-action:pan-y; outline-offset:3px; }
+  .wpr-hg-lbl { fill:var(--ink); } .wpr-hg-lbl.me { font-weight:700; }
+  .wpr-hg-ax { fill:var(--ink-faint); } .wpr-hg-p { fill:var(--ink-light); font-variant-numeric:tabular-nums lining-nums; }
+  .wpr-hg-cur { fill:none; stroke:var(--ink); stroke-width:1.5; pointer-events:none; }
+  .wpr-hg-read { font-size:12px; color:var(--ink-light); min-height:34px; margin:6px 0 4px; }
+  .wpr-hg-read b { color:var(--ink); }
   .wpr-tr-sw-norm { height:10px; border:0; background:rgba(26,26,26,0.11); }
   /* Whose average the header shows: a small picker in place of the plain label. */
   .wpr-area-sel { font:inherit; text-transform:uppercase; letter-spacing:inherit; color:#fff; background:rgba(255,255,255,0.12); border:1px solid rgba(255,255,255,0.3); border-radius:100px; padding:2px 4px 2px 7px; margin:-3px 0; cursor:pointer; max-width:100%; }
@@ -396,7 +406,6 @@
     .wpr-gas-kicker { letter-spacing:1.2px; }
     .wpr-gas-hero-price { min-width:0; flex:none; }
     .wpr-gas-hero-label { font-size:8px; letter-spacing:0.4px; }
-    .wpr-hero-fuel { display:none; }   /* the pressed fuel button below says it; the area picker needs the room */
     .wpr-area-sel { padding:3px 2px 3px 6px; margin:0 0 3px; }
     .wpr-gas-hero-value { font-size:26px !important; }
     .wpr-gas-hero-change { font-size:10px; white-space:nowrap; }
@@ -465,7 +474,7 @@
   </div>
 </noscript>
 <!-- Shared, unit-tested logic. Bump ?v= whenever its API changes (see the file's header). -->
-<script src="./widget-logic.js?v=25"></script>
+<script src="./widget-logic.js?v=26"></script>
 <script src="./wi-outline.js?v=1"></script>
 <script>
 (function() {
@@ -522,8 +531,9 @@
     activeTab = pick('tab', ['statewide', 'metro', 'trends', 'heating']) || activeTab;
     activeFuel = pick('fuel', ['regular', 'mid_grade', 'premium', 'diesel']) || activeFuel;
     heatingFuel = pick('heat', ['propane', 'heating_oil']) || heatingFuel;
-    const range = pick('range', ['6', '12', 'season']);
-    if (range) trendRange = range === '12' ? 52 : range === 'season' ? 0 : 26;
+    const range = pick('range', ['6', '12', 'season', 'gap']);
+    if (range) trendRange = range === '12' ? 52 : range === 'season' ? 0 : range === 'gap' ? -1 : 26;
+    if (range === 'gap' && !q.get('fuel')) activeFuel = 'diesel';   // the gap view is diesel's
     areaParam = pick('area', ['state', 'central', 'wausau']) || '';
     cityParam = q.get('city') || '';
   })();
@@ -810,6 +820,7 @@
     });
     wireTrendChart();
     wireMetroMap();
+    wireHeatGrid();
     wireTimelapse();
     wireStateSpark();
     widget.querySelectorAll('.wpr-fill-veh').forEach(b => b.addEventListener('click', () => {
@@ -1080,7 +1091,7 @@
     chartExports[kind] = info;
     return `<button type="button" class="wpr-dl" data-dl="${kind}" aria-label="Save this chart as an image">↓ Save chart</button>`;
   }
-  const DL_TARGET = { trends: '.wpr-tr-svg.wpr-tr-main', spark: '.wpr-st-spark', map: '.wpr-map-svg', heating: '.wpr-tr-svg.wpr-ht-main' };
+  const DL_TARGET = { trends: '.wpr-tr-svg.wpr-tr-main', spark: '.wpr-st-spark', map: '.wpr-map-svg', heat: '.wpr-hg-svg', heating: '.wpr-tr-svg.wpr-ht-main' };
   const DL_PROPS = ['fill', 'fill-opacity', 'stroke', 'stroke-width', 'stroke-opacity', 'stroke-dasharray', 'stroke-linecap',
     'stroke-linejoin', 'opacity', 'font-family', 'font-size', 'font-weight', 'font-style', 'font-variant-numeric',
     'letter-spacing', 'text-anchor', 'paint-order', 'visibility', 'display'];
@@ -1112,7 +1123,7 @@
     });
     // Hover layers and hit areas mean nothing in a still image (matched on the
     // original, since the copy's classes are gone).
-    from.forEach((el, i) => { if (i && el.matches('.wpr-tr-hover, .wpr-st-hover, .wpr-tr-hit, .wpr-chart-hit')) to[i].remove(); });
+    from.forEach((el, i) => { if (i && el.matches('.wpr-tr-hover, .wpr-st-hover, .wpr-tr-hit, .wpr-chart-hit, .wpr-hg-cur, .wpr-hg-hit')) to[i].remove(); });
     to.forEach(el => ['class', 'role', 'tabindex', 'aria-label', 'data-city'].forEach(a => el.removeAttribute(a)));
     const pad = 24, outW = Math.max(W + 2 * pad, 480), inner = outW - 2 * pad;
     const serif = "Georgia,'Times New Roman',serif", sans = 'Arial,Helvetica,sans-serif';
@@ -1447,6 +1458,7 @@
       <div class="wpr-gas-fuel-row">${fuelBtns}</div>
       ${buildMetroMap()}
       ${buildFillUp()}
+      ${buildHeatGrid()}
       <div class="wpr-sort-row" role="group" aria-label="Sort metro areas"><span class="wpr-sort-label">Sort</span>${sortBtns}</div>
       <div class="wpr-metro-list">${cards}</div>
     `;
@@ -1638,7 +1650,7 @@
         <div class="wpr-gal-bar" role="img" aria-label="${esc(gal.text)}">${gal.parts.map(p =>
           `<i class="wpr-gal-${p.key}" style="flex:${p.cents} 0 0" title="${esc(p.label)}: ${L.centsText(p.cents / 100)}, ${p.share}% of the price"></i>`).join('')}</div>
         <div class="wpr-gal-key">${gal.parts.map(p =>
-          `<span><i class="wpr-gal-${p.key}"></i>${esc(p.label)} <b>${L.centsText(p.cents / 100)}</b></span>`).join('')}</div>
+          `<span><i class="wpr-gal-${p.key}"></i>${esc(p.key === 'rest' && frameW() <= 560 ? 'Refining, delivery, station' : p.label)} <b>${L.centsText(p.cents / 100)}</b></span>`).join('')}</div>
         <div class="wpr-gal-note">Crude oil at $${gal.wti.toFixed(2)} a barrel (EIA, week of ${L.shortDate(L.isoTime(gal.wtiAsOf))}), 42 gallons to the barrel. Taxes: Wisconsin ${gal.tax.state}¢, federal ${gal.tax.federal}¢.</div>
       </div>` : '';
   }
@@ -1741,16 +1753,114 @@
       </div>`;
   }
 
+  // Diesel against regular: EIA's weekly Midwest averages for the past five
+  // years, the gap between them shaded. Diesel only (a fourth range button).
+  const eiaSeries = fuel => (getEIAEntries(fuel) || []).map(e => ({ t: e.date.getTime(), price: e.price }));
+  function buildDieselGap(W) {
+    const g = L.dieselGap(eiaSeries('diesel'), eiaSeries('regular'));
+    const story = L.dieselGapStory(g, data.statewide?.current_avg);
+    if (!story) { chartModel = null; return null; }
+    const rows = g.rows, narrow = W < 560;
+    const H = narrow ? 272 : 300, Lp = narrow ? 40 : 48, T = 18, B = 28, R = narrow ? 86 : 176, fs = 11.5;
+    const start = rows[0].t, end = rows[rows.length - 1].t;
+    const X = t => Lp + (t - start) / (end - start) * (W - Lp - R);
+    const all = rows.flatMap(r => [r.price, r.regular]);
+    const step = niceStep(Math.max(...all) - Math.min(...all));
+    const lo = Math.floor(Math.min(...all) / step) * step;
+    const hi = Math.max(Math.ceil(Math.max(...all) / step) * step, lo + step * 2);
+    const Y = v => T + (1 - (v - lo) / (hi - lo)) * (H - T - B);
+    const pt = (t, v) => `${X(t).toFixed(1)},${Y(v).toFixed(1)}`;
+    let svg = '';
+    for (let v = lo; v <= hi + 1e-9; v += step) {
+      svg += `<line x1="${Lp}" x2="${W - R + 6}" y1="${Y(v).toFixed(1)}" y2="${Y(v).toFixed(1)}" class="wpr-tr-grid"/>`
+        + `<text x="${Lp - 7}" y="${(Y(v) + 4).toFixed(1)}" text-anchor="end" class="wpr-tr-ax" style="font-size:${fs}px">${money2(v)}</text>`;
+    }
+    const every = (W - Lp - R) / g.years < 40 ? 2 : 1;
+    let n = 0;
+    for (let yr = new Date(start).getUTCFullYear() + 1; Date.UTC(yr, 0, 1) <= end; yr++) {
+      const x = X(Date.UTC(yr, 0, 1));
+      svg += `<line x1="${x.toFixed(1)}" x2="${x.toFixed(1)}" y1="${H - B}" y2="${H - B + 4}" class="wpr-tr-tick"/>`;
+      if (n++ % every === 0 && x + 30 < W - R + 8) svg += `<text x="${(x + 3).toFixed(1)}" y="${H - 9}" class="wpr-tr-ax" style="font-size:${fs}px">${yr}</text>`;
+    }
+    svg += `<path d="M${rows.map(r => pt(r.t, r.price)).concat(rows.slice().reverse().map(r => pt(r.t, r.regular))).join('L')}Z" class="wpr-tr-gap"/>`
+      + `<line x1="${Lp}" x2="${W - R + 6}" y1="${H - B}" y2="${H - B}" class="wpr-tr-tick"/>`
+      + `<path d="M${rows.map(r => pt(r.t, r.regular)).join('L')}" class="wpr-tr-bench"/>`
+      + `<path d="M${rows.map(r => pt(r.t, r.price)).join('L')}" class="wpr-tr-line wpr-draw" pathLength="1"/>`;
+    const last = g.last, ex = X(last.t), ey = Y(last.price), ry = Y(last.regular), labelX = (ex + 12).toFixed(1);
+    svg += `<circle cx="${ex.toFixed(1)}" cy="${ry.toFixed(1)}" r="4" class="wpr-tr-benchdot"/>`
+      + `<circle cx="${ex.toFixed(1)}" cy="${ey.toFixed(1)}" r="5" class="wpr-tr-enddot"/>`;
+    let a = ey, b = ry;
+    const minGap = narrow ? 34 : 32;
+    if (Math.abs(a - b) < minGap) { const mid = (a + b) / 2, dir = a <= b ? -1 : 1; a = mid + dir * minGap / 2; b = mid - dir * minGap / 2; }
+    const two = (y, name, price, note) => narrow
+      ? `<text x="${labelX}" y="${(y - 1).toFixed(1)}" class="wpr-tr-endlbl" style="font-size:${fs}px">${name}</text><text x="${labelX}" y="${(y + 13).toFixed(1)}" class="wpr-tr-note" style="font-size:${fs}px">${price}</text>`
+      : `<text x="${labelX}" y="${(y - 1).toFixed(1)}" class="wpr-tr-endlbl">${name} ${price}</text><text x="${labelX}" y="${(y + 14).toFixed(1)}" class="wpr-tr-note">${note}</text>`;
+    svg += two(a, 'Diesel', money2(last.price), 'week of ' + L.shortDate(last.t));
+    svg += two(b, 'Regular', money2(last.regular), 'Midwest average');
+    if (!narrow && Math.abs(ey - ry) >= 22) {
+      const bx = ex + 128;
+      svg += `<path d="M${bx - 5},${ey.toFixed(1)}H${bx}V${ry.toFixed(1)}H${bx - 5}" class="wpr-tr-bracket"/>`
+        + `<text x="${bx + 5}" y="${((ey + ry) / 2 + 4).toFixed(1)}" class="wpr-tr-endlbl">${L.centsText(story.c / 100)}</text>`;
+    }
+    svg += `<g class="wpr-tr-hover" style="display:none">
+        <line class="wpr-tr-cross" y1="${T}" y2="${H - B}"/>
+        <circle class="wpr-tr-hdot" r="4.5"/><circle class="wpr-tr-hbench" r="4"/>
+        <g class="wpr-tr-tip"><rect rx="6" class="wpr-tr-tipbox"/><text class="wpr-tr-tiptxt"></text></g>
+      </g>
+      <rect class="wpr-tr-hit" x="${Lp}" y="${T}" width="${W - Lp - R}" height="${H - T - B}" fill="transparent"/>`;
+    chartModel = { W, H, T, B, Lp, R, X, Y, lead: rows, bench: [], leadIsWI: false, narrow, gap: true };
+    const aria = `${story.headline}. ${story.dek} Use the left and right arrow keys to read each week.`;
+    return { g, story, svg: `<svg viewBox="0 0 ${W} ${H}" class="wpr-tr-svg wpr-tr-main" role="img" tabindex="0" aria-label="${esc(aria)}">${svg}</svg>` };
+  }
+
+  function renderDieselGap(controls) {
+    const built = buildDieselGap(frameW() - 2 * padX());
+    if (!built) return controls + '<div class="wpr-trends-empty">Not enough historical data available.</div>';
+    const { g, story, svg } = built;
+    const amount = c => (c >= 100 ? moneyH(c / 100) : `${c}¢`);
+    const day = t => { const d = new Date(t); return `${MON[d.getUTCMonth()]} ${d.getUTCDate()}, ${d.getUTCFullYear()}`; };
+    const tiles = [
+      ['wpr-tr-tile-hero', 'Gap now', amount(story.c), `week of ${L.shortDate(g.last.t)}`],
+      ['', 'Usual gap', amount(story.usual), `${g.years}-year average`],
+      ['', 'Widest', amount(story.wide), day(g.widest.t)],
+      story.wiC != null ? ['', 'In Wisconsin', amount(story.wiC), 'today · WPR tracking'] : ['', 'Regular', moneyH(g.last.regular), 'Midwest average'],
+    ].map(([c, label, value, sub]) =>
+      `<div class="wpr-tr-tile ${c}"><div class="wpr-tr-tile-l">${label}</div><div class="wpr-tr-tile-v">${value}</div><div class="wpr-tr-tile-s">${sub}</div></div>`).join('');
+    return `${controls}
+      <div class="wpr-tr">
+        <div class="wpr-tr-kickrow"><div class="wpr-tr-kicker">Diesel against regular · Midwest · ${g.years} years</div>${dlButton('trends', {
+          title: story.headline,
+          sub: `Midwest weekly averages · diesel and regular gasoline · past ${g.years} years · not adjusted for inflation`,
+          source: 'Source: U.S. EIA weekly Midwest survey',
+          legend: [{ line: true, color: '#2d6259', label: 'Diesel' }, { line: true, dash: true, color: '#8a8a8a', label: 'Regular gasoline' }, { color: '#f3d9d5', label: 'The gap' }],
+          file: L.chartFileName({ place: 'Midwest', fuel: 'diesel', kind: 'vs regular', dateKey: data.price_date }) })}</div>
+        <h3 class="wpr-tr-title">${esc(story.headline)}</h3>
+        <p class="wpr-tr-dek">${esc(story.dek)}</p>
+        <div class="wpr-tr-tiles">${tiles}</div>
+        <div class="wpr-tr-legend">
+          <span><i class="wpr-tr-sw"></i>Diesel</span>
+          <span><i class="wpr-tr-sw wpr-tr-sw-dash"></i>Regular</span>
+          <span><i class="wpr-tr-sw wpr-tr-sw-gap"></i>The gap</span>
+        </div>
+        ${svg}
+        <div class="wpr-tr-hint">EIA's weekly Midwest averages · Hover or tap to read any week.</div>
+      </div>`;
+  }
+
   function renderTrends() {
     const fuels = ['regular', 'mid_grade', 'premium', 'diesel'];
     // Short labels on the narrowest frames keep the buttons to two rows.
     const tiny = frameW() <= 360;
-    const ranges = [{ weeks: 26, label: tiny ? '6 Mo' : '6 Month' }, { weeks: 52, label: tiny ? '12 Mo' : '12 Month' }, { weeks: 0, label: tiny ? 'vs. 5 Yrs' : 'vs. 5 Years' }];
+    // Diesel has a fourth view, its gap to regular (trendRange -1); other fuels fall back.
+    const four = activeFuel === 'diesel';
+    if (trendRange === -1 && !four) trendRange = 26;
+    const ranges = [{ weeks: 26, label: tiny ? '6 Mo' : '6 Month' }, { weeks: 52, label: tiny ? '12 Mo' : '12 Month' }, { weeks: 0, label: tiny ? (four ? '5 Yrs' : 'vs. 5 Yrs') : 'vs. 5 Years' }];
+    if (four) ranges.push({ weeks: -1, label: tiny ? 'Gap' : 'vs. Regular', aria: 'Diesel against regular' });
     const fuelBtns = fuels.map(f =>
       `<button type="button" aria-pressed="${activeFuel === f}" class="wpr-gas-fuel-btn ${activeFuel === f ? 'active' : ''}" data-fuel="${f}">${fuelLabel(f)}</button>`
     ).join('');
     const rangeBtns = ranges.map(r =>
-      `<button type="button" aria-pressed="${trendRange === r.weeks}" class="wpr-gas-fuel-btn ${trendRange === r.weeks ? 'active' : ''}" data-range="${r.weeks}">${r.label}</button>`
+      `<button type="button" aria-pressed="${trendRange === r.weeks}" class="wpr-gas-fuel-btn ${trendRange === r.weeks ? 'active' : ''}" data-range="${r.weeks}"${r.aria ? ` aria-label="${r.aria}"` : ''}>${r.label}</button>`
     ).join('');
     const controls = `<div class="wpr-gas-fuel-row wpr-trends-btn-row">${fuelBtns}<span class="wpr-trends-btn-divider"></span>${rangeBtns}</div>`;
 
@@ -1760,6 +1870,7 @@
       return controls + '<div class="wpr-trends-empty">Loading historical data…</div>';
     }
     if (trendRange === 0) return renderSeasonNorm(controls);
+    if (trendRange === -1) return renderDieselGap(controls);
     const built = buildTrendChart(frameW() - 2 * padX());
     if (typeof built === 'string') return controls + built;
     const { story, hasGap, notes, sharp, svg } = built;
@@ -1845,10 +1956,15 @@
       txt.replaceChildren();
       const d = new Date(p.t);
       txt.appendChild(line(`${MON[d.getUTCMonth()]} ${d.getUTCDate()}, ${d.getUTCFullYear()}`, 18, 'wpr-tr-tip-h'));
-      txt.appendChild(line(`${m.leadIsWI ? 'Wisconsin' : 'Midwest'}  ${money2(p.price)}`, 36));
+      txt.appendChild(line(`${m.gap ? 'Diesel' : m.leadIsWI ? 'Wisconsin' : 'Midwest'}  ${money2(p.price)}`, 36));
       let rows = 2;
       const w = m.leadIsWI ? L.readingAtOrBefore(m.bench, p.t) : null;
-      if (m.norm) {
+      if (m.gap) {
+        hb.style.display = ''; hb.setAttribute('cx', x); hb.setAttribute('cy', m.Y(p.regular));
+        txt.appendChild(line(`Regular  ${money2(p.regular)}`, 53));
+        txt.appendChild(line(`Gap  ${L.centsText((Math.round(p.price * 100) - Math.round(p.regular * 100)) / 100)}`, 70, 'wpr-tr-tip-s'));
+        rows = 4;
+      } else if (m.norm) {
         hb.style.display = ''; hb.setAttribute('cx', x); hb.setAttribute('cy', m.Y(p.avg));
         txt.appendChild(line(`${p.past.length}-year average  ${money2(p.avg)}`, 53));
         txt.appendChild(line(`Range  ${money2(p.lo)} to ${money2(p.hi)}`, 70, 'wpr-tr-tip-s'));
@@ -1885,6 +2001,83 @@
       else if (e.key === 'Escape') hide();
     });
     svg.addEventListener('blur', hide);
+  }
+
+  // ── City-by-day grid ──
+  // One square per city per day, colored like the map: that city against that
+  // day's statewide average. Rows run priciest to cheapest by average gap.
+  let heatModel = null;
+  function buildHeatGrid() {
+    const grid = L.heatGrid(historyData, activeFuel), story = L.heatStory(grid, activeFuel);
+    if (!story) { heatModel = null; return ''; }
+    const W = frameW() - 2 * padX(), narrow = W < 560, fs = narrow ? 10.5 : 11.5, n = grid.days.length;
+    const labelW = Math.ceil(Math.max(...grid.rows.map(r => textW(r.name, fs, r.name === 'Wausau' ? 700 : 400)))) + 8;
+    const priceW = 44, cw = Math.min(22, (W - labelW - priceW) / n), gap = cw < 9 ? 1 : 2, rh = narrow ? 15 : 17, T = 20;
+    const H = T + grid.rows.length * rh + 2, lastT = grid.days[n - 1].t;
+    const every = 7 * cw < 46 ? 14 : 7;
+    let svg = '';
+    grid.days.forEach((d, i) => {
+      const back = Math.round((lastT - d.t) / DAY_MS);
+      if (back % every) return;
+      const x = labelW + i * cw + (cw - gap) / 2, end = i === n - 1 && cw < 40;
+      svg += `<text x="${(end ? labelW + n * cw - gap : x).toFixed(1)}" y="12" text-anchor="${end ? 'end' : 'middle'}" class="wpr-hg-ax" style="font-size:${fs}px">${L.shortDate(d.t)}</text>`;
+    });
+    grid.rows.forEach((r, j) => {
+      const y = T + j * rh, lastCell = r.cells[n - 1];
+      svg += `<text x="${labelW - 8}" y="${(y + (rh - gap) / 2 + fs * 0.36).toFixed(1)}" text-anchor="end" class="wpr-hg-lbl${r.name === 'Wausau' ? ' me' : ''}" style="font-size:${fs}px">${esc(r.name)}</text>`;
+      r.cells.forEach((c, i) => {
+        if (c) svg += `<rect x="${(labelW + i * cw).toFixed(1)}" y="${y}" width="${(cw - gap).toFixed(1)}" height="${rh - gap}" rx="${gap}" fill="${BIN_COLORS[c.bin]}"/>`;
+      });
+      if (lastCell) svg += `<text x="${(labelW + n * cw + 4).toFixed(1)}" y="${(y + (rh - gap) / 2 + fs * 0.36).toFixed(1)}" class="wpr-hg-p" style="font-size:${fs}px">${money2(lastCell.price)}</text>`;
+    });
+    svg += `<rect class="wpr-hg-cur" rx="${gap + 1}" style="display:none"/>`
+      + `<rect class="wpr-hg-hit" x="${labelW}" y="${T}" width="${(n * cw).toFixed(1)}" height="${grid.rows.length * rh}" fill="transparent"/>`;
+    heatModel = { grid, labelW, cw, gap, rh, T, n };
+    const scale = L.PRICE_BINS.map((label, i) => `<div><i style="background:${BIN_COLORS[i]}"></i>${label}</div>`).join('');
+    const fuel = fuelLabel(activeFuel);
+    return `
+      <div class="wpr-map wpr-hg">
+        <div class="wpr-tr-kickrow"><div class="wpr-tr-kicker">${fuel} · every city, the last ${n} days</div>${dlButton('heat', {
+          title: story.headline,
+          sub: `${fuel} · each city's average against that day's statewide average, ${L.shortDate(grid.days[0].t)} to ${L.shortDate(lastT)} · today's price at right`,
+          legend: L.PRICE_BINS.map((label, i) => ({ color: BIN_COLORS[i], label })),
+          source: 'Source: Wausau Pilot & Review daily tracking of GasBuddy station prices, the 20 stations nearest each city center. Blank: no reading that day.',
+          file: L.chartFileName({ place: 'Wisconsin', fuel: activeFuel, kind: 'city by day', dateKey: data.price_date }) })}</div>
+        <h3 class="wpr-tr-title">${esc(story.headline)}</h3>
+        <p class="wpr-tr-dek">${esc(story.dek)}</p>
+        <svg viewBox="0 0 ${W} ${H}" class="wpr-hg-svg" role="img" tabindex="0" aria-label="${esc(story.headline + '. Cities run from priciest to cheapest. Use the arrow keys to read each square.')}">${svg}</svg>
+        <div class="wpr-hg-read" aria-live="polite">Hover or tap a square to read it. Today's price is at the right; a blank square is a day with no reading.</div>
+        <div class="wpr-map-scale">${scale}</div>
+      </div>`;
+  }
+  function wireHeatGrid() {
+    const svg = widget.querySelector('.wpr-hg-svg'), m = heatModel;
+    if (!svg || !m) return;
+    const cur = svg.querySelector('.wpr-hg-cur'), hit = svg.querySelector('.wpr-hg-hit'), read = widget.querySelector('.wpr-hg-read');
+    let row = 0, col = m.n - 1;
+    function show(j, i) {
+      row = Math.max(0, Math.min(m.grid.rows.length - 1, j)); col = Math.max(0, Math.min(m.n - 1, i));
+      const r = m.grid.rows[row], d = m.grid.days[col], c = r.cells[col];
+      cur.style.display = '';
+      cur.setAttribute('x', (m.labelW + col * m.cw - 1).toFixed(1)); cur.setAttribute('y', m.T + row * m.rh - 1);
+      cur.setAttribute('width', (m.cw - m.gap + 2).toFixed(1)); cur.setAttribute('height', m.rh - m.gap + 2);
+      read.innerHTML = `<b>${esc(r.name)}</b> · ${L.shortDate(d.t)} · ` + (c
+        ? `${money2(c.price)}, ${c.c === 0 ? 'level with' : `${L.centsText(c.c / 100)} ${c.c > 0 ? 'above' : 'below'}`} the state average of ${money2(d.avg)}`
+        : 'no reading that day');
+    }
+    const at = e => {
+      const pt = svg.createSVGPoint(); pt.x = e.clientX; pt.y = e.clientY;
+      const p = pt.matrixTransform(svg.getScreenCTM().inverse());
+      show(Math.floor((p.y - m.T) / m.rh), Math.floor((p.x - m.labelW) / m.cw));
+    };
+    hit.addEventListener('pointermove', at);
+    hit.addEventListener('pointerdown', at);
+    svg.addEventListener('keydown', e => {
+      const move = { ArrowLeft: [0, -1], ArrowRight: [0, 1], ArrowUp: [-1, 0], ArrowDown: [1, 0] }[e.key];
+      if (!move) return;
+      e.preventDefault();
+      show(cur.style.display === 'none' ? row : row + move[0], cur.style.display === 'none' ? col : col + move[1]);
+    });
   }
 
   // ── Metro map + strip plot ──

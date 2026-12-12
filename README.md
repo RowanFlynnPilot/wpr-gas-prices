@@ -181,7 +181,7 @@ widget on a particular view, for example inside a story about heating costs:
 | Add to the address | Opens on |
 | --- | --- |
 | `?tab=heating` | Home Heating (`&heat=heating_oil` for the heating-oil chart) |
-| `?tab=trends` | Price Trends (`&range=12` for 12 months, `&range=season` for this year against the past five) |
+| `?tab=trends` | Price Trends (`&range=12` for 12 months, `&range=season` for this year against the past five, `&range=gap` for diesel against regular) |
 | `?tab=metro` | By Metro Area (map, calculator, city list) |
 | `&fuel=diesel` | Any tab, on that fuel: `regular`, `mid_grade`, `premium`, `diesel` |
 | `&area=central` | Leads with the Central Wisconsin average (Wausau, Mosinee, Merrill, Stevens Point, Wisconsin Rapids, Marshfield, Antigo) instead of the state's; `wausau` for Wausau alone. Readers can also switch with the picker beside the price |

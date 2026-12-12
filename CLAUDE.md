@@ -125,7 +125,7 @@ Python scraper  ──▶  GitHub Actions cron  ──▶  static JSON in /docs
 | `.github/workflows/tests.yml` | CI: runs pytest on push/PR | Rarely |
 | `docs/index.html` | The widget UI, full 720px layout (reads the JSON) | Yes — design/colors |
 | `docs/index-compact.html` | Compact 360px widget variant for narrow embeds (same JSON) | Yes — keep in sync with index.html |
-| `docs/widget-logic.js` | Pure logic shared by both widgets (deltas, history ordering, station extremes, sorting, escaping, trend story, map bins) | Yes — with its tests; bump `?v=` in **all four** pages (index, compact, digest, social; now 25) |
+| `docs/widget-logic.js` | Pure logic shared by both widgets (deltas, history ordering, station extremes, sorting, escaping, trend story, map bins) | Yes — with its tests; bump `?v=` in **all four** pages (index, compact, digest, social; now 26) |
 | `docs/wi-outline.js` | Wisconsin outline path + projection constants for the Metro tab map | **Never by hand** — `scripts/build-wi-outline.py` generates it |
 | `scripts/build-wi-outline.py` | One-off: Natural Earth 1:10m states (lakes clipped) → projected, simplified `docs/wi-outline.js` | Rarely |
 | `tests/widget-logic.test.mjs` | Node tests for that file — evaluates the exact script the browser loads | Yes — when changing widget logic |
@@ -552,6 +552,39 @@ Python scraper  ──▶  GitHub Actions cron  ──▶  static JSON in /docs
   days as have been kept. Regular only. Like the price history it refuses to
   overwrite a file it cannot parse (reported as a source problem), both runners
   commit it, and the data contract checks its shape.
+- **City-by-day grid (Metro tab, from 2026-12-12).** Under the fill-up
+  calculator: one square per city per day for the last 30 days, colored with the
+  map's bins (`L.priceBin`) against THAT day's statewide average, today's price at
+  the row's end. `L.heatGrid()` builds it from same-method history only; rows run
+  priciest to cheapest by average gap, and a city read on fewer than four days in
+  five (a town added last week) sorts after the rest and cannot lead the headline
+  (`L.heatStory()`: "Mosinee has averaged 28 cents above the state over 22 days,
+  Sheboygan 21 cents below"). A blank square is a day with no reading (stale
+  cities are not written to history). A line under the grid reads the square
+  under the pointer, a tap, or the arrow keys. Save chart kind `heat`. The Metro
+  tab scrolls inside the embed, so it needed no height change (about 700px tall).
+- **Diesel against regular (Price Trends, diesel only, from 2026-12-12).** With
+  Diesel selected a fourth range button ("vs. Regular", `trendRange === -1`,
+  `?tab=trends&range=gap`) draws EIA's weekly Midwest diesel and regular averages
+  for five years with the gap shaded. `L.dieselGap()` gives the window's average
+  and widest week and the widest in the whole record; `L.dieselGapStory()` writes
+  the headline ("...costs $1.99 more than regular, more than twice the usual
+  gap"), says "the most in EIA's weekly figures back to 1994" only when the
+  window's widest week is the record, and adds Wisconsin's gap today from WPR's
+  own averages. Gaps are computed from the displayed cents, so tile, bracket and
+  tooltip agree. It is the Midwest's figure and labelled so. Another fuel falls
+  back to 6 months. With four buttons the row wraps at every width (it was one
+  row at 720px): diesel, 6 months / 5 years / gap:
+  1116/1012/1005, 1041/950/973, 977/893/899, 912/830/837, 948/819/826,
+  948/809/854, 893/809/834px at frame widths 288/343/468/521/561/600/720 - inside
+  the main and Trends-only clamps (tightest: 8px spare at 468, 12px at 561 and
+  600). On 360px frames and under the four use "6 Mo / 12 Mo / 5 Yrs / Gap" to
+  stay on two rows.
+- **The header drops the fuel name at 520px and under** (was 360px). Beside the
+  area picker it wrapped to a line of its own and made the header 14px taller,
+  which with diesel's longer lines put the Trends tab at 1,007px against a 985px
+  limit at a 468px frame (found 2026-12-12). The "what's in a gallon" key also
+  says "Refining, delivery, station" at 560px and under so it stays on one line.
 - **Save chart also covers the metro map and the heating chart (2026-12-11).**
   `DL_TARGET` maps a button's kind to its SVG (`trends`, `spark`, `map`,
   `heating`). Those two charts keep their legends in HTML, which an exported
