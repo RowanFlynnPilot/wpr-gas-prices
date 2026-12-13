@@ -797,3 +797,50 @@ test('priceAge: how long ago a station price was reported', () => {
   assert.equal(L.priceAge('2026-12-14T01:20:00Z', now), null);
   for (const bad of [undefined, null, '', 'soon', 12]) assert.equal(L.priceAge(bad, now), null);
 });
+
+test('stationRecord: said only for a station lowest on half the days, with three weeks behind it', () => {
+  assert.equal(L.stationRecord({ low_days: 26, days: 30 }).short, 'lowest 26 of 30 days');
+  assert.match(L.stationRecord({ low_days: 11, days: 21 }).text, /alone or tied, on 11 of the 21 days/);
+  assert.equal(L.stationRecord({ low_days: 10, days: 21 }), null);   // under half
+  assert.equal(L.stationRecord({ low_days: 20, days: 20 }), null);   // too few days
+  for (const bad of [undefined, null, {}, { low_days: 31, days: 30 }, { low_days: '26', days: 30 }]) assert.equal(L.stationRecord(bad), null);
+});
+
+test('weekdayPattern + weekdayStory: a weekday is named only when it is real', () => {
+  const DAY = 864e5, start = Date.UTC(2026, 10, 22);   // a Sunday
+  // A steady fall of half a cent a day, Mondays 2 cents under and Thursdays 2 cents over.
+  const make = (days, effect, noise = () => 0) => Array.from({ length: days }, (_, i) => {
+    const t = start + i * DAY, dow = new Date(t).getUTCDay();
+    return { t, price: 3.5 - i * 0.005 + (effect[dow] || 0) / 100 + noise(i) / 100 };
+  });
+  const p = L.weekdayPattern(make(98, { 1: -2, 4: 2 }));
+  assert.equal(p.weeks, 13);            // the first and last three days have no full week around them
+  assert.equal(p.cheapest.name, 'Monday');
+  assert.equal(p.cheapest.c, -2);
+  assert.equal(p.priciest.name, 'Thursday');
+  assert.equal(L.weekdayStory(p, 'regular'),
+    'Over the past 13 weeks, Wisconsin regular gas has run about 2¢ below its weekly average on Mondays and about 2¢ above it on Thursdays.');
+
+  // Too short a record: nothing at all.
+  assert.equal(L.weekdayPattern(make(60, { 1: -2 })), null);
+  assert.equal(L.weekdayStory(null, 'regular'), null);
+
+  // A falling month with no weekday effect: the trend is not mistaken for one.
+  const flat = L.weekdayPattern(make(98, {}));
+  assert.equal(flat.cheapest, null);
+  assert.equal(flat.priciest, null);
+  assert.equal(L.weekdayStory(flat, 'diesel'), 'No day of the week has been reliably cheaper for Wisconsin diesel over the past 13 weeks.');
+
+  // One freak Tuesday (20 cents under) moves the average but not the share of weeks.
+  const freak = L.weekdayPattern(make(98, {}, i => (i === 44 ? -20 : 0)));
+  assert.equal(freak.cheapest, null);
+
+  // Only a pricier day found: the sentence still names its yardstick.
+  const high = L.weekdayPattern(make(98, { 5: 3 }));
+  assert.equal(high.cheapest, null);
+  assert.equal(L.weekdayStory(high, 'regular'), 'Over the past 13 weeks, Wisconsin regular gas has run about 3¢ above its weekly average on Fridays.');
+
+  // Missing days are tolerated; a weekday that was never read is not.
+  assert.ok(L.weekdayPattern(make(120, { 1: -2 }).filter((_, i) => i % 17 !== 0)));
+  assert.equal(L.weekdayPattern(make(120, { 1: -2 }).filter(q => new Date(q.t).getUTCDay() !== 3)), null);
+});

@@ -982,7 +982,7 @@ def test_fetch_eia_heating_skips_without_key_and_writes_partial(tmp_path, monkey
 # and the SKIP_GASBUDDY path
 # ---------------------------------------------------------------------------
 
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 
 
 def test_central_date_is_the_wisconsin_calendar_day():
@@ -1387,3 +1387,62 @@ def test_extract_cheapest_stations_keeps_when_each_price_was_reported():
     assert out[0]["prices"] == {"regular": 3.05, "diesel": 5.19}
     assert out[0]["posted"] == {"regular": "2026-12-13T00:29:49Z"}
     assert "posted" not in out[1]
+
+
+# ---------------------------------------------------------------------------
+# station_records / add_station_records
+# ---------------------------------------------------------------------------
+def _station_days(n, start=date(2026, 12, 1), method=2):
+    """n consecutive days: station 0 lowest alone except every 5th day, when 1 ties it."""
+    days = {}
+    for i in range(n):
+        d = start + timedelta(days=i)
+        tie = i % 5 == 0
+        days[d.strftime("%m/%d/%y")] = {"method": method, "cities": {
+            "Wausau": [[0, 3.05], [1, 3.05 if tie else 3.09], [2, 3.12]]}}
+    return days
+
+
+STATIONS = [["Holiday", "306 S 18th Ave, Wausau"], ["Citgo", "102 N 3rd Ave, Wausau"], ["BP", "1 Main St, Wausau"]]
+
+
+def test_station_records_counts_lowest_days_ties_included():
+    days = _station_days(25)
+    out = s.station_records(days, STATIONS, "Wausau", "12/25/26", 2)
+    assert out[("Holiday", "306 S 18th Ave, Wausau")] == {"low_days": 25, "days": 25}
+    assert out[("Citgo", "102 N 3rd Ave, Wausau")] == {"low_days": 5, "days": 25}
+    assert ("BP", "1 Main St, Wausau") not in out
+
+
+def test_station_records_needs_enough_days_and_the_same_method():
+    assert s.station_records(_station_days(20), STATIONS, "Wausau", "12/20/26", 2) == {}
+    # 25 days recorded, but only the last 10 with today's sampling method.
+    days = _station_days(15, method=1)
+    days.update(_station_days(10, start=date(2026, 12, 16)))
+    assert s.station_records(days, STATIONS, "Wausau", "12/25/26", 2) == {}
+    # A city the history never recorded.
+    assert s.station_records(_station_days(25), STATIONS, "Merrill", "12/25/26", 2) == {}
+
+
+def test_station_records_window_is_thirty_days_and_compares_whole_cents():
+    days = _station_days(40)
+    out = s.station_records(days, STATIONS, "Wausau", "01/09/27", 2)
+    assert out[("Holiday", "306 S 18th Ave, Wausau")]["days"] == 30
+    # 3.049 and 3.051 both show as $3.05: a tie.
+    days = {k: {"method": 2, "cities": {"Wausau": [[0, 3.049], [1, 3.051]]}} for k in _station_days(21)}
+    out = s.station_records(days, STATIONS, "Wausau", "12/21/26", 2)
+    assert out[("Citgo", "102 N 3rd Ave, Wausau")] == {"low_days": 21, "days": 21}
+
+
+def test_add_station_records_tags_fresh_cities_only(tmp_path):
+    s.write_json(str(tmp_path / "station_history.json"), {"stations": STATIONS, "days": _station_days(25)})
+    listed = lambda: [{"name": "Holiday", "address": "306 S 18th Ave, Wausau", "prices": {"regular": 3.05}},
+                      {"name": "BP", "address": "1 Main St, Wausau", "prices": {"regular": 3.12}, "record": {"low_days": 9, "days": 30}}]
+    data = {"price_date": "12/25/26", "method": 2, "metros": {
+        "Wausau": {"stations": listed()},
+        "Merrill": {"stale": True, "stations": [{"name": "Holiday", "address": "306 S 18th Ave, Wausau", "prices": {"regular": 3.05}}]}}}
+    s.add_station_records(data, str(tmp_path))
+    wausau = data["metros"]["Wausau"]["stations"]
+    assert wausau[0]["record"] == {"low_days": 25, "days": 25}
+    assert "record" not in wausau[1]            # an old tag does not outlive its record
+    assert "record" not in data["metros"]["Merrill"]["stations"][0]

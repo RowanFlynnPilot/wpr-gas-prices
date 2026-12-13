@@ -233,6 +233,21 @@ labelled as one. If either tax rate changes, tell whoever maintains the code.
 the home-heating chart and each city card have a **Save chart** button. It downloads the chart as a PNG with its
 headline, source line and WPR's name, ready to place in a story or post.
 
+**The numbers behind a chart.** Beside Save chart, a **Table** button opens the
+chart's figures as rows, with **Download CSV** for a spreadsheet.
+
+**Trip cost.** In the fill-up calculator, pick a second city under "Driving to"
+to see what the drive costs in fuel, and whether to fill up before leaving.
+Mileage is a typical figure for the vehicle type; road miles are city center to
+city center.
+
+**How old a station's price is.** Each listed station shows when a driver
+reported its price ("3h ago"); one older than two days is marked. From about
+January, a station that has had its city's lowest regular price on at least
+half of the past month's days says so ("lowest 26 of 30 days"). From about
+mid-February the calculator will also say whether any day of the week has
+been reliably cheaper. Both stay silent until there are enough days to be fair.
+
 **One city, for a local story.** Add `?city=` and the city's name to get a card for
 just that city: its price, its 30-day line, where it stands against the state, and
 its cheapest stations (measured Dec. 10, 2026). Any of the 28 cities works; use a

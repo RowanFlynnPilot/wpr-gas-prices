@@ -48,6 +48,10 @@ test('gas_prices.json: every metro carries what the Metro tab and cards need', (
     assert.ok(m.low.regular <= m.current_avg.regular && m.current_avg.regular <= m.high.regular, `${name}: low ≤ avg ≤ high`);
     assert.ok(Array.isArray(m.stations) && m.stations.length > 0, `${name}: cheapest-stations list`);
     for (const st of m.stations) {
+      if (st.record) {
+        assert.ok(Number.isInteger(st.record.low_days) && Number.isInteger(st.record.days), `${name} ${st.name}: record counts are whole days`);
+        assert.ok(st.record.low_days >= 1 && st.record.low_days <= st.record.days && st.record.days >= 21 && st.record.days <= 30, `${name} ${st.name}: record is 1..days of 21..30`);
+      }
       // When each price was reported (from 2026-12-12; absent on a city carried forward from before).
       for (const [fuel, when] of Object.entries(st.posted || {})) {
         assert.ok(fuel in st.prices, `${name} ${st.name}: posted time for a fuel it prices (${fuel})`);

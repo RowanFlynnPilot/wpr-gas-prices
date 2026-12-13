@@ -137,6 +137,8 @@
   a.wpr-metro-station-addr { text-decoration:none; }
   a.wpr-metro-station-addr:hover, a.wpr-metro-station-addr:focus-visible { color:var(--accent-dark); text-decoration:underline; outline:none; }
   .wpr-metro-station-price { font-family:'Playfair Display',Georgia,serif; font-size:15px; font-weight:700; color:var(--accent-dark); }
+  .wpr-metro-station-nl { display:flex; align-items:baseline; gap:6px; min-width:0; }
+  .wpr-metro-station-rec { flex-shrink:0; font-size:10px; font-weight:600; color:var(--accent-dark); white-space:nowrap; }
   .wpr-metro-station-pr { display:flex; flex-direction:column; align-items:flex-end; flex-shrink:0; line-height:1.15; }
   .wpr-metro-station-age { font-size:10px; color:var(--ink-faint); white-space:nowrap; }
   .wpr-metro-station-age.old { color:#8a5a00; font-weight:600; }
@@ -491,7 +493,7 @@
   </div>
 </noscript>
 <!-- Shared, unit-tested logic. Bump ?v= whenever its API changes (see the file's header). -->
-<script src="./widget-logic.js?v=29"></script>
+<script src="./widget-logic.js?v=30"></script>
 <script src="./wi-outline.js?v=1"></script>
 <script src="./road-miles.js?v=1"></script>
 <script>
@@ -1284,7 +1286,7 @@
     const stationRows = stations.map((st, i) => `
       <div class="wpr-metro-station">
         <div class="wpr-metro-station-info">
-          <span class="wpr-metro-station-name">${esc(st.name)}</span>
+          <span class="wpr-metro-station-nl"><span class="wpr-metro-station-name">${esc(st.name)}</span>${stationRecordTag(st)}</span>
           ${st.address ? `<a class="wpr-metro-station-addr" href="${esc(L.mapsUrl(st))}" target="_blank" rel="noopener" title="Open in Google Maps">${esc(st.address)} <span aria-hidden="true">↗</span></a>` : ''}
         </div>
         <span class="wpr-metro-station-pr"><span class="wpr-metro-station-price${i === 0 ? ' down-color' : ''}">${fmtCents(st.prices[activeFuel])}</span>${stationAge(st)}</span>
@@ -1497,7 +1499,7 @@
       const stationRows = stations.map((st, i) => `
         <div class="wpr-metro-station">
           <div class="wpr-metro-station-info">
-            <span class="wpr-metro-station-name">${esc(st.name)}</span>
+            <span class="wpr-metro-station-nl"><span class="wpr-metro-station-name">${esc(st.name)}</span>${stationRecordTag(st)}</span>
             ${st.address ? `<a class="wpr-metro-station-addr" href="${esc(L.mapsUrl(st))}" target="_blank" rel="noopener" title="Open in Google Maps">${esc(st.address)} <span aria-hidden="true">↗</span></a>` : ''}
           </div>
           <span class="wpr-metro-station-pr"><span class="wpr-metro-station-price${i === 0 ? ' down-color' : ''}">${fmtCents(st.prices[activeFuel])}</span>${stationAge(st)}</span>
@@ -2363,6 +2365,11 @@
     const s = sameMethod(L.areaSeries(historyData, area, activeFuel)).filter(p => p.t < todayT);
     return s.length ? s[s.length - 1] : null;
   }
+  // The station's track record; the history behind it is regular only.
+  function stationRecordTag(st) {
+    const r = activeFuel === 'regular' ? L.stationRecord(st.record) : null;
+    return r ? `<span class="wpr-metro-station-rec" title="${esc(r.text)}">${esc(r.short)}</span>` : '';
+  }
   // When a driver reported this station's price for the active fuel.
   function stationAge(st) {
     const age = L.priceAge(st.posted?.[activeFuel], Date.now());
@@ -2396,6 +2403,8 @@
       f.year != null ? tile('Vs a year ago', signedUsd(f.year), cls(f.year), 'Midwest change, per EIA') : '',
     ].filter(Boolean).join('');
     const shopLine = L.shoppingStory(shopRows);
+    // Is a day of the week cheaper? Silent until WPR's record can say (about 13 weeks).
+    const weekdayLine = L.weekdayStory(L.weekdayPattern(sameMethod(statewideSeries(activeFuel))), activeFuel);
     // The drive to another tracked city, in this vehicle, at this city's price.
     const roads = self.WprRoadMiles;
     if (tripTo === fillCity || !metros[tripTo]) tripTo = '';
@@ -2419,6 +2428,7 @@
         ${tiles ? `<div class="wpr-fill-tiles">${tiles}</div>` : ''}
         ${tripLine}
         ${shopLine ? `<p class="wpr-fill-shop">${esc(shopLine)}</p>` : ''}
+        ${weekdayLine ? `<p class="wpr-fill-shop">${esc(weekdayLine)} Each day is measured against the seven days around it, from WPR's daily statewide average.</p>` : ''}
         <p class="wpr-fill-note">A typical ${vehicle.gallons}-gallon tank at the ${esc(f.city)} average of ${money2(f.price)} a gallon. Your tank size${trip ? ', mileage' : ''} and station will differ.${trip ? ' Road miles are city center to city center, from OpenStreetMap.' : ''} Station gaps are among the stations nearest each city's center that reported a price.</p>
       </div>`;
   }

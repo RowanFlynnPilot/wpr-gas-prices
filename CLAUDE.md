@@ -125,7 +125,7 @@ Python scraper  ──▶  GitHub Actions cron  ──▶  static JSON in /docs
 | `.github/workflows/tests.yml` | CI: runs pytest on push/PR | Rarely |
 | `docs/index.html` | The widget UI, full 720px layout (reads the JSON) | Yes — design/colors |
 | `docs/index-compact.html` | Compact 360px widget variant for narrow embeds (same JSON) | Yes — keep in sync with index.html |
-| `docs/widget-logic.js` | Pure logic shared by both widgets (deltas, history ordering, station extremes, sorting, escaping, trend story, map bins) | Yes — with its tests; bump `?v=` in **all four** pages (index, compact, digest, social; now 26) |
+| `docs/widget-logic.js` | Pure logic shared by both widgets (deltas, history ordering, station extremes, sorting, escaping, trend story, map bins) | Yes — with its tests; bump `?v=` in **all four** pages (index, compact, digest, social; now 30) |
 | `docs/wi-outline.js` | Wisconsin outline path + projection constants for the Metro tab map | **Never by hand** — `scripts/build-wi-outline.py` generates it |
 | `scripts/build-wi-outline.py` | One-off: Natural Earth 1:10m states (lakes clipped) → projected, simplified `docs/wi-outline.js` | Rarely |
 | `tests/widget-logic.test.mjs` | Node tests for that file — evaluates the exact script the browser loads | Yes — when changing widget logic |
@@ -143,7 +143,9 @@ Python scraper  ──▶  GitHub Actions cron  ──▶  static JSON in /docs
 | `docs/wpr-logo.jpg` | WPR logo asset used by the digest card | Rarely |
 | `docs/gas_prices.json` | Main output | **Never by hand** — scraper owns it |
 | `docs/gas_prices_history.json` | Daily history, capped at 400 days | **Never by hand** |
-| `docs/station_history.json` | Each city's cheapest stations by day (regular), capped at 200 days; collected for a future track-record feature | **Never by hand** |
+| `docs/station_history.json` | Each city's cheapest stations by day (regular), capped at 200 days; feeds the station track record | **Never by hand** |
+| `docs/road-miles.js` | Road miles between every pair of tracked cities, for the trip-cost line | **Never by hand** — `scripts/build-road-miles.py` generates it |
+| `scripts/build-road-miles.py` | One-off: OSRM (OpenStreetMap) distance table between the city centers → `docs/road-miles.js`; re-run when a city is added | Rarely |
 | `docs/eia_weekly.json` | EIA weekly Midwest series (trends chart) | **Never by hand** |
 | `docs/eia_context.json` | EIA Midwest (with year-ago) and U.S. averages for all four fuels + WTI crude | **Never by hand** |
 | `docs/eia_heating.json` | EIA Wisconsin propane / heating oil (weekly, Oct–Mar) + natural gas (monthly) for the Home Heating tab | **Never by hand** |
@@ -188,7 +190,9 @@ Python scraper  ──▶  GitHub Actions cron  ──▶  static JSON in /docs
       "station_count": { "regular": 12, ... },
       "stations": [                              // up to 8 cheapest by regular (for the Metro tab)
         { "name": "Costco", "address": "423 N 17th Ave, Wausau",
-          "prices": { "regular": 3.59, "diesel": 4.49 } }
+          "prices": { "regular": 3.59, "diesel": 4.49 },
+          "posted": { "regular": "2026-12-12T17:38:58Z" },   // when each price was reported; optional
+          "record": { "low_days": 26, "days": 30 } }         // lowest regular price on 26 of 30 recorded days; optional
       ],
       "stale": true, "stale_from": "mm/dd/yy"   // only present if preserved from a prior run
     }
@@ -542,7 +546,7 @@ Python scraper  ──▶  GitHub Actions cron  ──▶  static JSON in /docs
   1035/951/915/830/819/834/772px at 288/343/468/521/561/600/720. The range
   buttons use short labels ("6 Mo") at 360px and under so they stay on two rows;
   the other ranges' heights did not change.
-- **Station history is being collected (from 2026-12-12); nothing reads it yet.**
+- **Station history is being collected (from 2026-12-12); the track record reads it.**
   `update_station_history()` writes `docs/station_history.json` on every
   successful scrape: for each fresh city, the up-to-8 cheapest stations for
   regular that `gas_prices.json` lists, as `[station index, price]` against a
@@ -585,6 +589,65 @@ Python scraper  ──▶  GitHub Actions cron  ──▶  static JSON in /docs
   which with diesel's longer lines put the Trends tab at 1,007px against a 985px
   limit at a 468px frame (found 2026-12-12). The "what's in a gallon" key also
   says "Refining, delivery, station" at 560px and under so it stays on one line.
+- **Table and CSV behind every chart (from 2026-12-12).** `dlButton()` info may
+  carry `table: () => ({ head, rows })`; it then renders a `Table` button beside
+  Save chart. `showTable(kind)` opens the rows in a scrolling panel (240px, sticky
+  header, focusable) directly under that chart, with `Download CSV`
+  (`L.toCsv()`: RFC 4180, a UTF-8 BOM for Excel, and scraped text that starts
+  with `= + - @` gets a leading apostrophe so it cannot run as a formula). Same
+  file name as the PNG with `.csv`. Daily WPR tables carry a "Sampling" column
+  when the rows span the method change. The panel is opened by the reader, so it
+  may run past the embed's height (the frame scrolls); closed, no tab's height
+  changed. `openTable` survives a re-render and is cleared when the view changes.
+  At 560px and under the buttons read "Table" and "Save" so the kicker row does
+  not wrap (it did at 521px: Statewide 963px against 960).
+- **The Trends hint is one line at 560px and under when the wholesale sentence
+  shows** (2026-12-12): the "Hover or tap" tail is dropped there. Diesel at a
+  468px frame is 961px (was 981 against a 985 limit); 6 months / 5 years / gap
+  for diesel now measure 1100/1012/1020, 1041/950/973, 961/906/899, 896/830/837,
+  932/819/826, 948/809/854, 893/809/834px at 288/343/468/521/561/600/720.
+- **Trip cost (fill-up calculator, from 2026-12-12).** A second select ("Driving
+  to...") gives the fuel cost of the drive from the chosen city to another
+  tracked city: `L.tripCost()` = road miles / the vehicle's typical mpg
+  (`L.VEHICLES[].mpg`: 33/28/24/19) at the starting city's average, one way and
+  there-and-back. It adds where to fill up only when the two cities' displayed
+  averages are 5 cents or more apart and neither is carried forward as stale.
+  Road miles come from `docs/road-miles.js` (`self.WprRoadMiles`, 378 pairs,
+  whole miles, city center to city center), generated once by
+  `scripts/build-road-miles.py` from the public OSRM router (OpenStreetMap) and
+  read through `L.roadMiles()`. **Re-run that script when a city is added** - the
+  data contract fails until every pair of scraped cities has a distance. Without
+  the file the select is simply absent. Remembered in `localStorage`
+  (`wpr-gas-trip`).
+- **Station prices say when they were reported (from 2026-12-12).** The GraphQL
+  query asks for `postedTime`; `extract_cheapest_stations()` keeps it per fuel as
+  `stations[].posted` (`posted_time()`: UTC, to the second). The station lists
+  show `L.priceAge()` under each price ("3h ago"; amber "reported 3 days ago"
+  past 48 hours), measured from the reader's clock. The price column's
+  line-height is 1.15 so rows keep their height: the one-city card is still
+  979/915/874/885/853/853px at 288/343/468/521/600/720 (without that it was
+  1025px against a 1010 limit at 288). **Cash prices were probed and do not
+  exist here**: 0 of 20 Wausau stations posted one (2026-12-12), so there is no
+  cash-vs-card figure and none should be invented.
+- **Station track record (built 2026-12-12; first shows about 2027-01-01).**
+  `station_records()` counts, per city, the days in the last 30 (same method) on
+  which each station had the lowest regular price, alone or tied, in whole
+  cents; `add_station_records()` writes `stations[].record = {low_days, days}`
+  into `gas_prices.json` (so `update_station_history()` now runs before that file
+  is written). Nothing is written with fewer than 21 recorded days, and
+  `L.stationRecord()` shows the tag ("lowest 26 of 30 days", beside the name,
+  regular only) only for a station that was lowest on at least half of them.
+  Ties count for every station at the low price, so several stations in a city
+  can carry the tag. No height change.
+- **Best day of the week (built 2026-12-12; first shows about mid-February 2027).**
+  `L.weekdayPattern()` compares each day's statewide average with the mean of
+  the seven days centered on it (so a falling month is not mistaken for a
+  weekday effect) and averages the gaps by weekday, same-method readings only.
+  It returns nothing until every weekday has 12 such readings. A weekday is named
+  only when its average gap shows as a cent or more AND it ran that way in two
+  weeks of three; otherwise `L.weekdayStory()` says no day has been reliably
+  cheaper. One sentence in the fill-up calculator, under the shopping line. Do
+  not lower those thresholds to make it speak sooner.
 - **Save chart also covers the metro map and the heating chart (2026-12-11).**
   `DL_TARGET` maps a button's kind to its SVG (`trends`, `spark`, `map`,
   `heating`). Those two charts keep their legends in HTML, which an exported

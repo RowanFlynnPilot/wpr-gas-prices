@@ -1102,6 +1102,58 @@ def station_day(metros: dict, stations: list) -> dict:
     return cities
 
 
+STATION_RECORD_WINDOW = 30     # days a track record looks back over
+STATION_RECORD_MIN_DAYS = 21   # fewer recorded days than this and no record is stated
+
+
+def station_records(days: dict, stations: list, city: str, today_key: str, method: int) -> dict:
+    """How often each station had a city's lowest regular price, alone or tied.
+
+    Looks at the days within STATION_RECORD_WINDOW of `today_key` that were sampled
+    with `method` and on which the city was recorded. Returns
+    {(name, address): {"low_days": n, "days": m}} for every station that was lowest
+    at least once, or {} when fewer than STATION_RECORD_MIN_DAYS days qualify: a
+    record over a handful of days is a coincidence, not a record. Prices are
+    compared in whole cents, as readers see them. Pure function.
+    """
+    today = history_key_date(today_key)
+    low_days: dict = {}
+    counted = 0
+    for key, day in days.items():
+        age = (today - history_key_date(key)).days
+        rows = (day.get("cities") or {}).get(city)
+        if not (0 <= age < STATION_RECORD_WINDOW) or day.get("method", 1) != method or not rows:
+            continue
+        counted += 1
+        low = min(round(price * 100) for _, price in rows)
+        for index, price in rows:
+            if round(price * 100) == low:
+                who = tuple(stations[index])
+                low_days[who] = low_days.get(who, 0) + 1
+    if counted < STATION_RECORD_MIN_DAYS:
+        return {}
+    return {who: {"low_days": n, "days": counted} for who, n in low_days.items()}
+
+
+def add_station_records(data: dict, out_dir: str) -> None:
+    """Tag each fresh city's listed stations with their track record (`record`),
+    from station_history.json as it stands after today's update. A station with
+    no lowest-price day, a stale city, or too short a history gets no tag."""
+    loaded = load_json_file(os.path.join(out_dir, "station_history.json"))
+    if not isinstance(loaded, dict):
+        return
+    days, stations = loaded.get("days") or {}, loaded.get("stations") or []
+    for city, md in data.get("metros", {}).items():
+        if md.get("stale"):
+            continue
+        records = station_records(days, stations, city, data.get("price_date", ""), data.get("method", 1))
+        for st in md.get("stations") or []:
+            st.pop("record", None)
+            record = records.get((st.get("name", ""), st.get("address", "")))
+            if record:
+                st["record"] = record
+
+
 def update_station_history(data: dict, out_dir: str) -> bool:
     """Record today's cheapest stations per city. Returns False if it refused.
 
@@ -1681,10 +1733,13 @@ def main() -> None:
                 data["summary"] = summary
                 log.info("Summary: %s", summary["blurb"])
             gb_success = True
+            # Station history first: the track records in gas_prices.json count today.
+            stations_written = update_station_history(data, out_dir)
+            if stations_written:
+                add_station_records(data, out_dir)
             write_json(args.output, data, indent=2)
             log.info("Wrote gas prices to %s", args.output)
             history_written = update_history(data, out_dir)
-            stations_written = update_station_history(data, out_dir)
         else:
             # Reached when GasBuddy answered but every city came back empty (e.g. all
             # rate-limited). Same outcome as a hard failure: keep the station prices.
