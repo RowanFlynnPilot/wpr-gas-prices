@@ -1361,3 +1361,29 @@ def test_update_station_history_appends_trims_and_refuses_a_broken_file(tmp_path
     before = path.read_bytes()
     assert s.update_station_history(data, str(tmp_path)) is False
     assert path.read_bytes() == before
+
+
+# ---------------------------------------------------------------------------
+# posted_time / the age of a station price
+# ---------------------------------------------------------------------------
+def test_posted_time_normalises_to_utc_seconds():
+    assert s.posted_time("2026-12-12T17:38:58.001Z") == "2026-12-12T17:38:58Z"
+    assert s.posted_time("2026-12-12T11:38:58-06:00") == "2026-12-12T17:38:58Z"
+    for bad in (None, "", "yesterday", 1765561138, "2026-12-12T17:38:58"):
+        assert s.posted_time(bad) is None
+
+
+def test_extract_cheapest_stations_keeps_when_each_price_was_reported():
+    results = [
+        {"name": "Citgo", "address": {"line1": "1 Main St", "locality": "Wausau"}, "prices": [
+            {"fuelProduct": "regular_gas", "credit": {"price": 3.05, "postedTime": "2026-12-13T00:29:49.369Z"}},
+            {"fuelProduct": "diesel", "credit": {"price": 5.19, "postedTime": None}},
+            # A price of 0 is "no price": neither it nor its time is kept.
+            {"fuelProduct": "premium_gas", "credit": {"price": 0, "postedTime": "2026-12-01T00:00:00Z"}},
+        ]},
+        {"name": "Old Query Shape", "prices": [{"fuelProduct": "regular_gas", "credit": {"price": 3.10}}]},
+    ]
+    out = s.extract_cheapest_stations(results)
+    assert out[0]["prices"] == {"regular": 3.05, "diesel": 5.19}
+    assert out[0]["posted"] == {"regular": "2026-12-13T00:29:49Z"}
+    assert "posted" not in out[1]

@@ -135,7 +135,7 @@ LOCATION_QUERY = (
     "stations(brandId: $brandId cursor: $cursor fuel: $fuel lat: $lat "
     "lng: $lng maxAge: $maxAge) { results { "
     "name address { line1 locality } "
-    "prices { cash { price } credit { price } fuelProduct } } } "
+    "prices { cash { price postedTime } credit { price postedTime } fuelProduct } } } "
     "trends { areaName country today todayLow trend } } }"
 )
 
@@ -331,9 +331,24 @@ def tidy_address_part(text: str) -> str:
     return " ".join(words)
 
 
+def posted_time(raw) -> str | None:
+    """GasBuddy's postedTime as a UTC instant to the second ("2026-12-12T17:38:58Z"),
+    or None when it is missing or unreadable. When a driver reported the price."""
+    if not isinstance(raw, str):
+        return None
+    try:
+        t = datetime.fromisoformat(raw.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    if t.tzinfo is None:
+        return None
+    return t.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
 def extract_cheapest_stations(results: list, limit: int = 8) -> list:
-    """Cheapest `limit` named stations by regular price, each with its address and
-    available fuel prices. Pure function (no network) for unit-testing.
+    """Cheapest `limit` named stations by regular price, each with its address,
+    available fuel prices and, per fuel, when the price was reported (`posted`).
+    Pure function (no network) for unit-testing.
     """
     stations = []
     for st in results:
@@ -341,17 +356,21 @@ def extract_cheapest_stations(results: list, limit: int = 8) -> list:
         if not name:
             continue
         prices: dict[str, float] = {}
+        posted: dict[str, str] = {}
         for pn in st.get("prices", []):
             fuel_key = FUEL_MAP.get(pn.get("fuelProduct"))
             if not fuel_key:
                 continue
-            raw = (pn.get("credit") or pn.get("cash") or {}).get("price")
+            node = pn.get("credit") or pn.get("cash") or {}
             try:
-                p = float(raw)
+                p = float(node.get("price"))
             except (TypeError, ValueError):
                 continue
             if 1.0 < p < 10.0:
                 prices[fuel_key] = round(p, 3)
+                when = posted_time(node.get("postedTime"))
+                if when:
+                    posted[fuel_key] = when
         if "regular" not in prices:
             continue
         addr = st.get("address") or {}
@@ -360,6 +379,8 @@ def extract_cheapest_stations(results: list, limit: int = 8) -> list:
         entry = {"name": name, "prices": prices}
         if address:
             entry["address"] = address
+        if posted:
+            entry["posted"] = posted
         stations.append(entry)
 
     stations.sort(key=lambda s: s["prices"]["regular"])

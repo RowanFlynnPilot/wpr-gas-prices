@@ -136,7 +136,10 @@
   .wpr-metro-station-addr { font-size:10px; color:var(--ink-light); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   a.wpr-metro-station-addr { text-decoration:none; }
   a.wpr-metro-station-addr:hover, a.wpr-metro-station-addr:focus-visible { color:var(--accent-dark); text-decoration:underline; outline:none; }
-  .wpr-metro-station-price { font-family:'Playfair Display',Georgia,serif; font-size:15px; font-weight:700; color:var(--accent-dark); flex-shrink:0; }
+  .wpr-metro-station-price { font-family:'Playfair Display',Georgia,serif; font-size:15px; font-weight:700; color:var(--accent-dark); }
+  .wpr-metro-station-pr { display:flex; flex-direction:column; align-items:flex-end; flex-shrink:0; line-height:1.15; }
+  .wpr-metro-station-age { font-size:10px; color:var(--ink-faint); white-space:nowrap; }
+  .wpr-metro-station-age.old { color:#8a5a00; font-weight:600; }
   .up-color { color:var(--up); } .down-color { color:var(--down); } .flat-color { color:var(--neutral); }
 
   /* Statewide comparison bars */
@@ -488,7 +491,7 @@
   </div>
 </noscript>
 <!-- Shared, unit-tested logic. Bump ?v= whenever its API changes (see the file's header). -->
-<script src="./widget-logic.js?v=28"></script>
+<script src="./widget-logic.js?v=29"></script>
 <script src="./wi-outline.js?v=1"></script>
 <script src="./road-miles.js?v=1"></script>
 <script>
@@ -1284,7 +1287,7 @@
           <span class="wpr-metro-station-name">${esc(st.name)}</span>
           ${st.address ? `<a class="wpr-metro-station-addr" href="${esc(L.mapsUrl(st))}" target="_blank" rel="noopener" title="Open in Google Maps">${esc(st.address)} <span aria-hidden="true">↗</span></a>` : ''}
         </div>
-        <span class="wpr-metro-station-price${i === 0 ? ' down-color' : ''}">${fmtCents(st.prices[activeFuel])}</span>
+        <span class="wpr-metro-station-pr"><span class="wpr-metro-station-price${i === 0 ? ' down-color' : ''}">${fmtCents(st.prices[activeFuel])}</span>${stationAge(st)}</span>
       </div>`).join('');
     return `
       <div class="wpr-gas-fuel-row">${fuelBtns}</div>
@@ -1497,7 +1500,7 @@
             <span class="wpr-metro-station-name">${esc(st.name)}</span>
             ${st.address ? `<a class="wpr-metro-station-addr" href="${esc(L.mapsUrl(st))}" target="_blank" rel="noopener" title="Open in Google Maps">${esc(st.address)} <span aria-hidden="true">↗</span></a>` : ''}
           </div>
-          <span class="wpr-metro-station-price${i === 0 ? ' down-color' : ''}">${fmtCents(st.prices[activeFuel])}</span>
+          <span class="wpr-metro-station-pr"><span class="wpr-metro-station-price${i === 0 ? ' down-color' : ''}">${fmtCents(st.prices[activeFuel])}</span>${stationAge(st)}</span>
         </div>`).join('');
 
       return `
@@ -2359,6 +2362,11 @@
     const todayT = historyKeyTime(data.price_date);
     const s = sameMethod(L.areaSeries(historyData, area, activeFuel)).filter(p => p.t < todayT);
     return s.length ? s[s.length - 1] : null;
+  }
+  // When a driver reported this station's price for the active fuel.
+  function stationAge(st) {
+    const age = L.priceAge(st.posted?.[activeFuel], Date.now());
+    return age ? `<span class="wpr-metro-station-age${age.old ? ' old' : ''}" title="${esc('Reported to GasBuddy ' + new Date(st.posted[activeFuel]).toLocaleString())}">${age.old ? 'reported ' : ''}${age.text}</span>` : '';
   }
   const usd = v => '$' + Math.abs(v).toFixed(2);
   const signedUsd = v => (v > 0.004 ? '+' : v < -0.004 ? '−' : '') + usd(v);

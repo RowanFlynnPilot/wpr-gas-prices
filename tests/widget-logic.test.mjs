@@ -782,3 +782,18 @@ test('roadMiles + tripCost: the drive between two cities, and where to fill up',
   assert.equal(L.tripCost({ metros, table, from: 'Wausau', to: 'Madison', fuel: 'regular', mpg: 0 }), null);
   for (const v of L.VEHICLES) assert.ok(v.mpg > 10 && v.mpg < 50, `${v.key} has a typical mpg`);
 });
+
+test('priceAge: how long ago a station price was reported', () => {
+  const now = Date.parse('2026-12-13T01:00:00Z');
+  assert.deepEqual({ ...L.priceAge('2026-12-13T00:29:49Z', now) }, { hours: (now - Date.parse('2026-12-13T00:29:49Z')) / 36e5, text: 'within the hour', old: false });
+  assert.equal(L.priceAge('2026-12-12T17:38:58Z', now).text, '7h ago');
+  assert.equal(L.priceAge('2026-12-11T20:00:00Z', now).text, '1 day ago');
+  assert.equal(L.priceAge('2026-12-11T20:00:00Z', now).old, false);
+  const old = L.priceAge('2026-12-10T00:00:00Z', now);
+  assert.equal(old.text, '3 days ago');
+  assert.equal(old.old, true);
+  // A clock a few minutes ahead is not an error; a time well in the future is.
+  assert.equal(L.priceAge('2026-12-13T01:20:00Z', now).text, 'within the hour');
+  assert.equal(L.priceAge('2026-12-14T01:20:00Z', now), null);
+  for (const bad of [undefined, null, '', 'soon', 12]) assert.equal(L.priceAge(bad, now), null);
+});

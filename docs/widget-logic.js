@@ -107,6 +107,23 @@
     return { text: `Updated ${rel}`, stale: hours > 26, title: new Date(ts).toLocaleString() };
   }
 
+  // How long ago a driver reported a station's price (`posted`: the scraper's UTC
+  // instant). Old past 48 hours: prices here move a few cents a day, so a
+  // two-day-old report may no longer be what the pump says. No time, an
+  // unreadable one, or one from the future: no claim.
+  const PRICE_OLD_HOURS = 48;
+  function priceAge(posted, nowMs) {
+    const t = typeof posted === 'string' ? Date.parse(posted) : NaN;
+    if (isNaN(t)) return null;
+    const hours = (nowMs - t) / 36e5;
+    if (hours < -1) return null;
+    let text;
+    if (hours < 1) text = 'within the hour';
+    else if (hours < 24) text = `${Math.round(hours)}h ago`;
+    else { const days = Math.round(hours / 24); text = `${days} day${days === 1 ? '' : 's'} ago`; }
+    return { hours, text, old: hours > PRICE_OLD_HOURS };
+  }
+
   // Where the state's cheapest and priciest single STATION prices actually are.
   // These are station-level extremes (metros[city].low / .high), so the city must
   // come from the same field — never from the averages. `name` is filled in when
@@ -1065,7 +1082,7 @@
     isoTime, seasonOf, seasonLabel, heatingSummary, seasonPoints, fillCost,
     shortDate, centsText, valueAt, readingAtOrBefore, trendStory, statewideStory, matchCity, cityStanding, changeLadder, chartFileName, holidayLine, wholesaleOutlook, gallonBreakdown, FUEL_TAXES, shoppingSavings, shoppingStory, EIA_KEEP_DAYS, midwestYear, regionCompare, mapFrames, VEHICLES, fillUp, NOTE_MAX, validNote, notesInWindow, HEATING_TANKS, sameWeekLastSeason, heatingStory, gapShare, gapContext, sharpestWeek, lastMoveAsBig,
     AREAS, areaSeries, areaToday, seasonalNorm, seasonalStory,
-    heatGrid, heatStory, dieselGap, dieselGapStory, toCsv, roadMiles, tripCost,
+    heatGrid, heatStory, dieselGap, dieselGapStory, toCsv, roadMiles, tripCost, priceAge,
     CITY_COORDS, CENTRAL_WI, LOCAL_ONLY, projectWI, PRICE_BINS, priceBin, rankMetros, centralShare,
   };
 })();

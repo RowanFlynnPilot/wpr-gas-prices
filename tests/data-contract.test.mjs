@@ -48,6 +48,11 @@ test('gas_prices.json: every metro carries what the Metro tab and cards need', (
     assert.ok(m.low.regular <= m.current_avg.regular && m.current_avg.regular <= m.high.regular, `${name}: low ≤ avg ≤ high`);
     assert.ok(Array.isArray(m.stations) && m.stations.length > 0, `${name}: cheapest-stations list`);
     for (const st of m.stations) {
+      // When each price was reported (from 2026-12-12; absent on a city carried forward from before).
+      for (const [fuel, when] of Object.entries(st.posted || {})) {
+        assert.ok(fuel in st.prices, `${name} ${st.name}: posted time for a fuel it prices (${fuel})`);
+        assert.match(when, /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/, `${name} ${st.name}: posted is a UTC instant`);
+      }
       assert.ok(typeof st.name === 'string' && st.name.trim(), `${name}: station has a name`);
       assert.ok(isPrice(st.prices?.regular), `${name}: station "${st.name}" has a regular price`);
     }
