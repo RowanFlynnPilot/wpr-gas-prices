@@ -166,3 +166,14 @@ test('station_history.json: stations by position, dated days, real cities', () =
     }
   }
 });
+
+test('road-miles.js: a road distance for every pair of scraped cities', () => {
+  const box = { self: {} };
+  vm.runInNewContext(readFileSync(new URL('road-miles.js', docs), 'utf8'), box);
+  const table = box.self.WprRoadMiles, names = Object.keys(data.metros);
+  for (const a of names) for (const b of names) {
+    if (a === b) continue;
+    const miles = L.roadMiles(table, a, b);
+    assert.ok(miles >= 3 && miles <= 500, `${a} to ${b}: ${miles} road miles (re-run scripts/build-road-miles.py after adding a city)`);
+  }
+});

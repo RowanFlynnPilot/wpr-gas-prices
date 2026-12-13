@@ -751,3 +751,34 @@ test('toCsv: quoting, blanks, and no formulas from scraped text', () => {
     '\'@home,\'+12,"two\nlines"',
   ].join('\r\n') + '\r\n');
 });
+
+test('roadMiles + tripCost: the drive between two cities, and where to fill up', () => {
+  const table = { 'Madison|Wausau': 143, 'Milwaukee|Wausau': 189 };
+  assert.equal(L.roadMiles(table, 'Wausau', 'Madison'), 143);
+  assert.equal(L.roadMiles(table, 'Madison', 'Wausau'), 143);
+  assert.equal(L.roadMiles(table, 'Wausau', 'Wausau'), null);
+  assert.equal(L.roadMiles(table, 'Wausau', 'Superior'), null);
+  assert.equal(L.roadMiles(null, 'Wausau', 'Madison'), null);
+
+  const metros = {
+    Wausau: { current_avg: { regular: 3.09 } },
+    Madison: { current_avg: { regular: 3.13 } },
+    Milwaukee: { current_avg: { regular: 3.40 } },
+  };
+  const t = L.tripCost({ metros, table, from: 'Wausau', to: 'Milwaukee', fuel: 'regular', mpg: 28 });
+  assert.equal(t.miles, 189);
+  assert.equal(t.gallons, 6.75);
+  assert.equal(t.cost, 20.86);
+  assert.equal(t.round, 41.72);
+  assert.deepEqual({ ...t.there }, { price: 3.40, c: 31, save: 2.09 });
+  // Under 5 cents apart: nothing to say about where to fill up.
+  assert.equal(L.tripCost({ metros, table, from: 'Wausau', to: 'Madison', fuel: 'regular', mpg: 28 }).there, null);
+  // A carried-forward price is not compared.
+  metros.Milwaukee.stale = true;
+  assert.equal(L.tripCost({ metros, table, from: 'Wausau', to: 'Milwaukee', fuel: 'regular', mpg: 28 }).there, null);
+  // No route, no fuel, no mpg: no figure.
+  assert.equal(L.tripCost({ metros, table, from: 'Wausau', to: 'Superior', fuel: 'regular', mpg: 28 }), null);
+  assert.equal(L.tripCost({ metros, table, from: 'Wausau', to: 'Madison', fuel: 'diesel', mpg: 28 }), null);
+  assert.equal(L.tripCost({ metros, table, from: 'Wausau', to: 'Madison', fuel: 'regular', mpg: 0 }), null);
+  for (const v of L.VEHICLES) assert.ok(v.mpg > 10 && v.mpg < 50, `${v.key} has a typical mpg`);
+});

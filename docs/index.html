@@ -356,6 +356,8 @@
   .wpr-fill-tiles { display:grid; grid-template-columns:repeat(auto-fit, minmax(150px, 1fr)); gap:8px; }
   .wpr-fill-tile { border:1px solid var(--rule-light); border-radius:var(--radius); padding:8px 10px; background:var(--paper-warm); }
   .wpr-fill-tile-v { font-family:'Playfair Display',Georgia,serif; font-size:19px; font-weight:700; margin:2px 0 1px; }
+  .wpr-fill-trip { font-size:13px; color:var(--ink); margin:12px 0 0; padding:9px 11px; background:#f3f6f5; border-radius:6px; line-height:1.5; }
+  .wpr-fill-trip b { font-weight:700; }
   .wpr-fill-shop { font-size:12.5px; color:var(--ink-mid); margin:10px 0 0; line-height:1.45; }
   .wpr-fill-note { font-size:11px; color:var(--ink-faint); margin:8px 0 0; line-height:1.45; }
   /* Metro map + strip plot */
@@ -486,8 +488,9 @@
   </div>
 </noscript>
 <!-- Shared, unit-tested logic. Bump ?v= whenever its API changes (see the file's header). -->
-<script src="./widget-logic.js?v=27"></script>
+<script src="./widget-logic.js?v=28"></script>
 <script src="./wi-outline.js?v=1"></script>
+<script src="./road-miles.js?v=1"></script>
 <script>
 (function() {
   'use strict';
@@ -849,6 +852,11 @@
     if (fillSel) fillSel.addEventListener('change', () => {
       fillCity = fillSel.value; store.set('city', fillCity); render();
       widget.querySelector('#fillCity')?.focus({ preventScroll: true });
+    });
+    const tripSel = widget.querySelector('#tripTo');
+    if (tripSel) tripSel.addEventListener('change', () => {
+      tripTo = tripSel.value; store.set('trip', tripTo); render();
+      widget.querySelector('#tripTo')?.focus({ preventScroll: true });
     });
     lastFrameW = frameW();
     widget.querySelectorAll('.wpr-dl[data-dl]').forEach(b => b.addEventListener('click', () => saveChart(b)));
@@ -2336,6 +2344,7 @@
   };
   let fillVehicle = store.get('vehicle', 'sedan');
   let fillCity = store.get('city', 'Wausau');
+  let tripTo = store.get('trip', '');
   // Whose average the header and the Statewide tab lead with (L.AREAS): the
   // state, Central Wisconsin or Wausau. Remembered like the vehicle and city;
   // a link's ?area= wins. An area with a member city missing the active fuel
@@ -2379,6 +2388,17 @@
       f.year != null ? tile('Vs a year ago', signedUsd(f.year), cls(f.year), 'Midwest change, per EIA') : '',
     ].filter(Boolean).join('');
     const shopLine = L.shoppingStory(shopRows);
+    // The drive to another tracked city, in this vehicle, at this city's price.
+    const roads = self.WprRoadMiles;
+    if (tripTo === fillCity || !metros[tripTo]) tripTo = '';
+    const tripOpts = roads ? `<option value="">Driving to…</option>` + Object.keys(metros).filter(n => n !== fillCity && L.roadMiles(roads, fillCity, n)).sort()
+      .map(n => `<option value="${esc(n)}" ${n === tripTo ? 'selected' : ''}>to ${esc(n)}</option>`).join('') : '';
+    const trip = tripTo ? L.tripCost({ metros, table: roads, from: fillCity, to: tripTo, fuel: activeFuel, mpg: vehicle.mpg }) : null;
+    const fuelWord = fuelLabel(activeFuel).toLowerCase();
+    const tripLine = trip ? `<p class="wpr-fill-trip"><b>${esc(trip.from)} to ${esc(trip.to)}: ${usd(trip.cost)} in ${fuelWord === 'diesel' ? 'diesel' : 'gas'}</b>, ${usd(trip.round)} there and back. `
+      + `That is ${trip.miles} miles by road and about ${trip.gallons.toFixed(1)} gallons at ${vehicle.mpg} miles a gallon, at the ${esc(trip.from)} average of ${money2(trip.price)}.`
+      + (trip.there ? ` ${fuelLabel(activeFuel)} averages ${L.centsText(trip.there.c / 100)} ${trip.there.c > 0 ? 'more' : 'less'} in ${esc(trip.to)} (${money2(trip.there.price)}), so ${trip.there.c > 0 ? 'fill up before you leave' : 'buy only what you need to get there'}.` : '')
+      + `</p>` : '';
     return `
       <div class="wpr-fill">
         <div class="wpr-tr-kicker">Fill-up calculator · ${fuelLabel(activeFuel)}</div>
@@ -2386,10 +2406,12 @@
         <div class="wpr-fill-controls">
           <div class="wpr-fill-vehs" role="group" aria-label="Vehicle">${vBtns}</div>
           <select class="wpr-state-city-select wpr-fill-city" id="fillCity" aria-label="City for the fill-up">${cityOpts}</select>
+          ${tripOpts ? `<select class="wpr-state-city-select wpr-fill-city" id="tripTo" aria-label="Cost of driving to another city">${tripOpts}</select>` : ''}
         </div>
         ${tiles ? `<div class="wpr-fill-tiles">${tiles}</div>` : ''}
+        ${tripLine}
         ${shopLine ? `<p class="wpr-fill-shop">${esc(shopLine)}</p>` : ''}
-        <p class="wpr-fill-note">A typical ${vehicle.gallons}-gallon tank at the ${esc(f.city)} average of ${money2(f.price)} a gallon. Your tank size and station will differ. Station gaps are among the stations nearest each city's center that reported a price.</p>
+        <p class="wpr-fill-note">A typical ${vehicle.gallons}-gallon tank at the ${esc(f.city)} average of ${money2(f.price)} a gallon. Your tank size${trip ? ', mileage' : ''} and station will differ.${trip ? ' Road miles are city center to city center, from OpenStreetMap.' : ''} Station gaps are among the stations nearest each city's center that reported a price.</p>
       </div>`;
   }
 
