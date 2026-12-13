@@ -735,3 +735,19 @@ test('dieselGap + dieselGapStory: the gap now, the usual gap, and the widest wee
   assert.ok(L.dieselGapStory(L.dieselGap(rec, regular)).dek.includes("the most in EIA's weekly figures back to 2015."));
   assert.equal(L.dieselGap(diesel.slice(-100), regular), null);   // under five years
 });
+
+test('toCsv: quoting, blanks, and no formulas from scraped text', () => {
+  const csv = L.toCsv(['City', 'Price', 'Note'], [
+    ['Wausau', 3.08, null],
+    ['Fond du Lac, Wis.', '3.10', 'said "cheap"'],
+    ['=HYPERLINK("x")', -0.07, '-7'],
+    ['@home', '+12', 'two\nlines'],
+  ]);
+  assert.equal(csv, [
+    'City,Price,Note',
+    'Wausau,3.08,',
+    '"Fond du Lac, Wis.",3.10,"said ""cheap"""',
+    '"\'=HYPERLINK(""x"")",-0.07,-7',
+    '\'@home,\'+12,"two\nlines"',
+  ].join('\r\n') + '\r\n');
+});

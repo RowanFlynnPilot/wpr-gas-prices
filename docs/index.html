@@ -245,6 +245,17 @@
   .wpr-tr-kickrow { display:flex; align-items:flex-start; justify-content:space-between; gap:10px; }
   .wpr-dl { flex-shrink:0; font-family:'DM Sans',sans-serif; font-size:10.5px; font-weight:600; color:var(--accent-dark); background:#fff; border:1px solid var(--rule); border-radius:4px; padding:2px 8px; margin-top:-2px; cursor:pointer; white-space:nowrap; }
   .wpr-dl:hover, .wpr-dl:focus-visible { border-color:var(--accent); }
+  .wpr-dl-row { display:flex; gap:4px; flex-shrink:0; }
+  .wpr-tbl { margin:8px 0 6px; border:1px solid var(--rule-light); border-radius:6px; background:#fff; }
+  .wpr-tbl-bar { display:flex; align-items:center; gap:6px; padding:5px 8px; border-bottom:1px solid var(--rule-light); font-size:11px; color:var(--ink-light); }
+  .wpr-tbl-bar span { margin-right:auto; } .wpr-tbl-bar .wpr-dl { margin-top:0; }
+  .wpr-tbl-scroll { max-height:240px; overflow:auto; }
+  .wpr-tbl-scroll:focus-visible { outline:2px solid var(--accent); outline-offset:-2px; }
+  .wpr-tbl table { border-collapse:collapse; width:100%; font-size:12px; font-variant-numeric:tabular-nums lining-nums; }
+  .wpr-tbl th, .wpr-tbl td { padding:3px 10px; text-align:left; white-space:nowrap; border-bottom:1px solid var(--rule-light); }
+  .wpr-tbl th { position:sticky; top:0; background:#f3f6f5; font-weight:700; color:var(--ink-mid); }
+  .wpr-tbl .n { text-align:right; }
+  .wpr-tbl-src { padding:5px 8px; font-size:10.5px; color:var(--ink-faint); }
   .wpr-dl[disabled] { color:var(--ink-faint); cursor:default; }
   .wpr-tr-kicker { font-size:10.5px; font-weight:700; letter-spacing:0.8px; text-transform:uppercase; color:var(--accent-dark); }
   .wpr-tr-title { font-family:'Playfair Display',Georgia,serif; font-size:21px; line-height:1.2; font-weight:700; color:var(--ink); margin:4px 0; letter-spacing:-0.2px; text-wrap:balance; }
@@ -475,7 +486,7 @@
   </div>
 </noscript>
 <!-- Shared, unit-tested logic. Bump ?v= whenever its API changes (see the file's header). -->
-<script src="./widget-logic.js?v=26"></script>
+<script src="./widget-logic.js?v=27"></script>
 <script src="./wi-outline.js?v=1"></script>
 <script>
 (function() {
@@ -738,6 +749,7 @@
     if (cityName) { activeTab = 'statewide'; document.title = `${cityName} Gas Prices — Wausau Pilot & Review`; }
     const view = `${cityName}|${activeTab}|${activeFuel}|${trendRange}|${heatingFuel}|${area.key}`;
     const entering = view !== lastView;
+    if (entering) openTable = null;
     lastView = view;
     html += cityName
       ? `<div id="wpr-panel" aria-live="polite"${entering ? ' class="wpr-enter"' : ''}>`
@@ -839,7 +851,9 @@
       widget.querySelector('#fillCity')?.focus({ preventScroll: true });
     });
     lastFrameW = frameW();
-    widget.querySelectorAll('.wpr-dl').forEach(b => b.addEventListener('click', () => saveChart(b)));
+    widget.querySelectorAll('.wpr-dl[data-dl]').forEach(b => b.addEventListener('click', () => saveChart(b)));
+    widget.querySelectorAll('[data-tbl]').forEach(b => b.addEventListener('click', () => showTable(openTable === b.dataset.tbl ? null : b.dataset.tbl)));
+    if (openTable) showTable(openTable);
     const copyBtn = widget.querySelector('.wpr-summary-copy');
     if (copyBtn && data.summary && data.summary.blurb) {
       copyBtn.addEventListener('click', () => {
@@ -1090,7 +1104,9 @@
   const chartExports = {};
   function dlButton(kind, info) {
     chartExports[kind] = info;
-    return `<button type="button" class="wpr-dl" data-dl="${kind}" aria-label="Save this chart as an image">↓ Save chart</button>`;
+    const tiny = frameW() <= 560;   // two buttons beside the kicker: keep it from wrapping
+    return `<span class="wpr-dl-row">${info.table ? `<button type="button" class="wpr-dl" data-tbl="${kind}" aria-expanded="false" aria-label="Show this chart's figures as a table">Table</button>` : ''}`
+      + `<button type="button" class="wpr-dl" data-dl="${kind}" data-label="${tiny ? '↓ Save' : '↓ Save chart'}" aria-label="Save this chart as an image">${tiny ? '↓ Save' : '↓ Save chart'}</button></span>`;
   }
   const DL_TARGET = { trends: '.wpr-tr-svg.wpr-tr-main', spark: '.wpr-st-spark', map: '.wpr-map-svg', heat: '.wpr-hg-svg', heating: '.wpr-tr-svg.wpr-ht-main' };
   const DL_PROPS = ['fill', 'fill-opacity', 'stroke', 'stroke-width', 'stroke-opacity', 'stroke-dasharray', 'stroke-linecap',
@@ -1160,13 +1176,55 @@
     copy.setAttribute('overflow', 'visible');
     return { w: outW, h: outH, svg: `<svg xmlns="http://www.w3.org/2000/svg" width="${outW}" height="${outH}" viewBox="0 0 ${outW} ${outH}"><rect width="100%" height="100%" fill="#fff"/>${head}${new XMLSerializer().serializeToString(copy)}${foot}</svg>` };
   }
+  // ── "Table": a chart's figures as rows, with a CSV download ──
+  // info.table() (see dlButton) returns { head, rows }. The panel opens under the
+  // chart at the reader's request, so it may run past the embed's height: the
+  // frame then scrolls, as the Metro tab already does.
+  let openTable = null;
+  const isoDay = t => new Date(t).toISOString().slice(0, 10);
+  const p2 = v => (typeof v === 'number' ? v.toFixed(2) : '');
+  // WPR's daily series for a table. Days from before in-town sampling say so.
+  function seriesTable(series, label, days) {
+    const last = series[series.length - 1].t, since = L.methodSince(historyData);
+    const rows = series.filter(p => p.t >= last - days * DAY_MS);
+    const mixed = since != null && rows.some(p => p.t < since);
+    return { head: ['Date', label, ...(mixed ? ['Sampling'] : [])],
+      rows: rows.map(p => [isoDay(p.t), p2(p.price), ...(mixed ? [p.t >= since ? 'in-town' : 'wider area'] : [])]) };
+  }
+  function showTable(kind) {
+    widget.querySelector('.wpr-tbl')?.remove();
+    const info = kind ? chartExports[kind] : null, svgEl = kind ? widget.querySelector(DL_TARGET[kind]) : null;
+    openTable = info && info.table && svgEl ? kind : null;
+    widget.querySelectorAll('[data-tbl]').forEach(b => b.setAttribute('aria-expanded', String(b.dataset.tbl === openTable)));
+    if (!openTable) { postHeight(); return; }
+    const t = info.table(), numeric = t.head.map((_, i) => t.rows.every(r => r[i] === '' || r[i] == null || /^[+\u2212-]?\d+(\.\d+)?$/.test(String(r[i]))));
+    const panel = document.createElement('div');
+    panel.className = 'wpr-tbl';
+    panel.innerHTML = `<div class="wpr-tbl-bar"><span>${t.rows.length} rows</span><button type="button" class="wpr-dl" data-csv>↓ Download CSV</button><button type="button" class="wpr-dl" data-close>Close</button></div>
+      <div class="wpr-tbl-scroll" tabindex="0" role="region" aria-label="${esc('Data table: ' + info.title)}"><table>
+        <thead><tr>${t.head.map((h, i) => `<th scope="col"${numeric[i] ? ' class="n"' : ''}>${esc(h)}</th>`).join('')}</tr></thead>
+        <tbody>${t.rows.map(r => `<tr>${r.map((v, i) => `<td${numeric[i] ? ' class="n"' : ''}>${esc(v == null ? '' : v)}</td>`).join('')}</tr>`).join('')}</tbody>
+      </table></div>
+      <div class="wpr-tbl-src">${esc(info.source || '')}</div>`;
+    (svgEl.closest('.wpr-map-grid') || svgEl).insertAdjacentElement('afterend', panel);
+    panel.querySelector('[data-close]').addEventListener('click', () => { showTable(null); widget.querySelector(`[data-tbl="${kind}"]`)?.focus({ preventScroll: true }); });
+    panel.querySelector('[data-csv]').addEventListener('click', () => {
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob(['\ufeff' + L.toCsv(t.head, t.rows)], { type: 'text/csv;charset=utf-8' }));
+      a.download = info.file.replace(/\.png$/, '.csv');
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+    });
+    postHeight();
+  }
+
   function saveChart(btn) {
     const info = chartExports[btn.dataset.dl];
     // The map is saved as it stands today, not mid-replay.
     if (btn.dataset.dl === 'map') { stopTimelapse(); showFrame(framesFor(activeFuel).length - 1); }
     const svgEl = widget.querySelector(DL_TARGET[btn.dataset.dl]);
     if (!info || !svgEl) return;
-    const say = text => { btn.textContent = text; setTimeout(() => { btn.textContent = '↓ Save chart'; btn.disabled = false; }, 1800); };
+    const say = text => { btn.textContent = text; setTimeout(() => { btn.textContent = btn.dataset.label; btn.disabled = false; }, 1800); };
     btn.disabled = true;
     try {
       const img = chartImageSvg(svgEl, info), el = new Image();
@@ -1227,6 +1285,7 @@
           title: story && currentPriceOk(m) ? story.headline : `${name} ${fuelLabel(activeFuel).toLowerCase()} prices`,
           sub: `${name}, Wis. · ${fuelLabel(activeFuel)} · average of the 20 stations nearest the city center · past 30 days`,
           source: 'Source: Wausau Pilot & Review daily tracking of GasBuddy station prices',
+          table: () => seriesTable(series, `${name} average`, 30),
           file: L.chartFileName({ place: name, fuel: activeFuel, kind: '30 days', dateKey: data.price_date }) }) : ''}</div>
         <h3 class="wpr-tr-title">${esc(story && currentPriceOk(m) ? story.headline : `${name} ${fuelLabel(activeFuel).toLowerCase()} prices`)}</h3>
         <p class="wpr-tr-dek">${staleFrom ? `<span class="wpr-city-stale">Prices here are from ${esc(staleFrom)}, the latest we could collect.</span> ` : ''}${esc(dek)}</p>
@@ -1303,6 +1362,7 @@
           title: story.headline,
           sub: `${areaFull} · ${fuelLabel(activeFuel)} · past 30 days`,
           source: 'Source: Wausau Pilot & Review daily tracking of GasBuddy station prices',
+          table: () => seriesTable(series, `${area.name} average`, 30),
           file: L.chartFileName({ place: area.name, fuel: activeFuel, kind: '30 days', dateKey: data.price_date }) }) : ''}</div>
         <h3 class="wpr-tr-title">${esc(story.headline)}</h3>
         <p class="wpr-tr-dek">${methodIsNew() ? esc(methodNote()) + ' ' : dekText ? esc(dekText) + ' ' : ''}${chips ? `<span class="wpr-st-chips">${chips}</span>` : ''}</p>
@@ -1714,7 +1774,7 @@
       <rect class="wpr-tr-hit" x="${Lp}" y="${T}" width="${W - Lp - R}" height="${H - T - B}" fill="transparent"/>`;
     chartModel = { W, H, T, B, Lp, R, X, Y, lead: rows, bench: [], leadIsWI: false, narrow, norm: true };
     const aria = `${story.headline}. ${story.dek} Use the left and right arrow keys to read each week.`;
-    return { story, svg: `<svg viewBox="0 0 ${W} ${H}" class="wpr-tr-svg wpr-tr-main" role="img" tabindex="0" aria-label="${esc(aria)}">${svg}</svg>` };
+    return { story, rows, svg: `<svg viewBox="0 0 ${W} ${H}" class="wpr-tr-svg wpr-tr-main" role="img" tabindex="0" aria-label="${esc(aria)}">${svg}</svg>` };
   }
 
   function renderSeasonNorm(controls) {
@@ -1740,6 +1800,8 @@
           sub: `Midwest average · ${fuel} · past 12 months against the same weeks of ${span} · not adjusted for inflation`,
           source: 'Source: U.S. EIA weekly Midwest survey',
           legend: [{ line: true, color: '#2d6259', label: 'Midwest, past 12 months' }, { line: true, dash: true, color: '#8a8a8a', label: `Average of ${span}` }, { color: '#e4e4e0', label: `Range of ${span}` }],
+          table: () => ({ head: ['Week', 'Midwest', `${n}-year average`, 'Lowest', 'Highest'],
+            rows: built.rows.map(r => [isoDay(r.t), p2(r.price), p2(r.avg), p2(r.lo), p2(r.hi)]) }),
           file: L.chartFileName({ place: 'Midwest', fuel: activeFuel, kind: 'vs 5 years', dateKey: data.price_date }) })}</div>
         <h3 class="wpr-tr-title">${esc(story.headline)}</h3>
         <p class="wpr-tr-dek">${esc(story.dek)}</p>
@@ -1834,6 +1896,8 @@
           sub: `Midwest weekly averages · diesel and regular gasoline · past ${g.years} years · not adjusted for inflation`,
           source: 'Source: U.S. EIA weekly Midwest survey',
           legend: [{ line: true, color: '#2d6259', label: 'Diesel' }, { line: true, dash: true, color: '#8a8a8a', label: 'Regular gasoline' }, { color: '#f3d9d5', label: 'The gap' }],
+          table: () => ({ head: ['Week', 'Diesel', 'Regular', 'Gap'],
+            rows: g.rows.map(r => [isoDay(r.t), p2(r.price), p2(r.regular), ((Math.round(r.price * 100) - Math.round(r.regular * 100)) / 100).toFixed(2)]) }),
           file: L.chartFileName({ place: 'Midwest', fuel: 'diesel', kind: 'vs regular', dateKey: data.price_date }) })}</div>
         <h3 class="wpr-tr-title">${esc(story.headline)}</h3>
         <p class="wpr-tr-dek">${esc(story.dek)}</p>
@@ -1923,13 +1987,20 @@
           title: fresh ? `Wisconsin ${fuelLabel(activeFuel).toLowerCase().replace('regular', 'regular gas')} averages ${money2(story.last.price)} a gallon` : story.headline,
           sub: `${fuelLabel(activeFuel)} · ${rangeLabel}` + (story.leadIsWI ? ` · solid line: Wisconsin${story.gap != null ? ', dashed: Midwest' : ''}` : ' · Midwest average'),
           source: story.leadIsWI ? `Sources: Wausau Pilot & Review daily tracking of GasBuddy station prices${story.gap != null ? '; U.S. EIA weekly Midwest survey' : ''}` : 'Source: U.S. EIA weekly Midwest survey',
+          table: () => {
+            if (!story.leadIsWI) return { head: ['Week', 'Midwest'], rows: winMW.map(p => [isoDay(p.t), p2(p.price)]) };
+            const since = L.methodSince(historyData), byDay = new Map();
+            for (const p of winWI) byDay.set(isoDay(p.t), [isoDay(p.t), p2(p.price), since == null || p.t >= since ? 'in-town' : 'wider area', '']);
+            for (const p of winMW) { const k = isoDay(p.t), r = byDay.get(k) || [k, '', '', '']; r[3] = p2(p.price); byDay.set(k, r); }
+            return { head: ['Date', 'Wisconsin (daily)', 'Wisconsin sampling', 'Midwest (weekly)'], rows: [...byDay.values()].sort((a, b) => (a[0] < b[0] ? -1 : 1)) };
+          },
           file: L.chartFileName({ place: 'Wisconsin', fuel: activeFuel, kind: trendRange === 26 ? '6 months' : '12 months', dateKey: data.price_date }) })}</div>
         <h3 class="wpr-tr-title">${esc(fresh ? `Wisconsin ${fuelLabel(activeFuel).toLowerCase().replace('regular', 'regular gas')} averages ${money2(story.last.price)} a gallon` : story.headline)}</h3>
         <p class="wpr-tr-dek">${esc(fresh ? methodNote() : dek)}</p>
         ${fresh ? '' : `<div class="wpr-tr-tiles">${tileHtml}</div>`}
         ${legend}
         ${svg}
-        <div class="wpr-tr-hint">${(o => o ? `<span title="${esc(o.text)}">${esc(o.short)}</span> · ` : '')(trOutlook)}${contextData?.wti != null && !trOutlook ? `Crude oil (WTI): $${contextData.wti.toFixed(2)} a barrel${contextData.wti_as_of ? `, ${L.shortDate(L.isoTime(contextData.wti_as_of))}` : ''} · ` : ''}Hover or tap the chart to read any day.</div>
+        <div class="wpr-tr-hint">${(o => o ? `<span title="${esc(o.text)}">${esc(o.short)}</span>${frameW() <= 560 ? '' : ' · '}` : '')(trOutlook)}${contextData?.wti != null && !trOutlook ? `Crude oil (WTI): $${contextData.wti.toFixed(2)} a barrel${contextData.wti_as_of ? `, ${L.shortDate(L.isoTime(contextData.wti_as_of))}` : ''} · ` : ''}${trOutlook && frameW() <= 560 ? '' : 'Hover or tap the chart to read any day.'}</div>
         ${noteKey}
         ${galHtml}
       </div>`;
@@ -2043,6 +2114,8 @@
           sub: `${fuel} · each city's average against that day's statewide average, ${L.shortDate(grid.days[0].t)} to ${L.shortDate(lastT)} · today's price at right`,
           legend: L.PRICE_BINS.map((label, i) => ({ color: BIN_COLORS[i], label })),
           source: 'Source: Wausau Pilot & Review daily tracking of GasBuddy station prices, the 20 stations nearest each city center. Blank: no reading that day.',
+          table: () => ({ head: ['City', ...grid.days.map(d => isoDay(d.t))], rows: grid.rows.map(r => [r.name, ...r.cells.map(c => (c ? p2(c.price) : ''))])
+            .concat([['Statewide average', ...grid.days.map(d => p2(d.avg))]]) }),
           file: L.chartFileName({ place: 'Wisconsin', fuel: activeFuel, kind: 'city by day', dateKey: data.price_date }) })}</div>
         <h3 class="wpr-tr-title">${esc(story.headline)}</h3>
         <p class="wpr-tr-dek">${esc(story.dek)}</p>
@@ -2199,6 +2272,8 @@
           sub: `${fuelLabel(activeFuel)} · city averages against the state average of ${money2(avg)} · cheapest ${cheap.name} ${money2(cheap.price)}, priciest ${dear.name} ${money2(dear.price)}`,
           legend: L.PRICE_BINS.map((label, i) => ({ color: BIN_COLORS[i], label })),
           source: 'Source: Wausau Pilot & Review daily tracking of GasBuddy station prices, the 20 stations nearest each city center',
+          table: () => ({ head: ['City', 'Average', 'Against the state (cents)'],
+            rows: ranked.map(m => [m.name, p2(m.price), String(Math.round(m.price * 100) - Math.round(avg * 100))]).concat([['Statewide average', p2(avg), '']]) }),
           file: L.chartFileName({ place: 'Wisconsin', fuel: activeFuel, kind: 'map', dateKey: data.price_date }) })}</div>
         <h3 class="wpr-tr-title">Where ${FUEL_WORD[activeFuel] || 'gas'} costs more, and less, than the state average</h3>
         <p class="wpr-tr-dek">${spreadPhrase(L.centsText(dear.price - cheap.price))} spread across the state: cheapest in <b>${esc(cheap.name)}</b> (${money2(cheap.price)}), priciest in <b>${esc(dear.name)}</b> (${money2(dear.price)}). City averages use the 20 stations nearest each city's center${(n => n ? `; the state average covers the ${Object.keys(data.metros).length - n} larger cities` : '')(Object.keys(data.metros).filter(c => L.LOCAL_ONLY.includes(c)).length)}.</p>
@@ -2613,6 +2688,9 @@
           legend: [{ line: true, color: '#2d6259', label: L.seasonLabel(sum.season) + (sum.inSeason ? ' (this winter)' : '') },
             { line: true, dash: true, color: '#8a8a8a', label: L.seasonLabel(sum.season - 1) + ' (last winter)' }],
           source: 'Source: U.S. EIA State Heating Oil and Propane Program, a weekly survey of dealers',
+          table: () => ({ head: ['Week', 'Price per gallon', 'Winter'],
+            rows: (heatingData[heatingFuel] || []).filter(d => d.date >= `${sum.season - 1}-07-01`)
+              .map(d => [d.date, p2(d.price), L.seasonLabel(+d.date.slice(5, 7) >= 7 ? +d.date.slice(0, 4) : +d.date.slice(0, 4) - 1)]) }),
           file: L.chartFileName({ place: 'Wisconsin', fuel: heatingFuel, kind: 'winter', dateKey: data.price_date }) }) : '')(sums[heatingFuel])}</div>
         ${buildSeasonChart(heatingData[heatingFuel], HEATING_FUELS[heatingFuel].label)}
       </div>

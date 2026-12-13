@@ -706,6 +706,19 @@
     return ['wpr', slug(place) || 'wisconsin', slug(fuel), slug(kind), day].filter(Boolean).join('-') + '.png';
   }
 
+  // A chart's figures as CSV text (RFC 4180: CRLF rows, quotes doubled). Text that
+  // a spreadsheet would run as a formula (station and city names are scraped) is
+  // defused with a leading apostrophe; numbers are left alone.
+  function toCsv(head, rows) {
+    const cell = v => {
+      if (v == null) return '';
+      let s = String(v);
+      if (typeof v !== 'number' && /^[=+\-@\t\r]/.test(s) && !/^-?\d+(\.\d+)?$/.test(s)) s = "'" + s;
+      return /[",\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+    };
+    return [head, ...rows].map(r => r.map(cell).join(',')).join('\r\n') + '\r\n';
+  }
+
   // ── "Change since…" rows (Statewide tab, newsletter card) ──
   // Yesterday, a week and a month come from WPR's own daily series (the header's
   // figure, same sampling method); a period that series can't reach yet has no
@@ -1023,7 +1036,7 @@
     isoTime, seasonOf, seasonLabel, heatingSummary, seasonPoints, fillCost,
     shortDate, centsText, valueAt, readingAtOrBefore, trendStory, statewideStory, matchCity, cityStanding, changeLadder, chartFileName, holidayLine, wholesaleOutlook, gallonBreakdown, FUEL_TAXES, shoppingSavings, shoppingStory, EIA_KEEP_DAYS, midwestYear, regionCompare, mapFrames, VEHICLES, fillUp, NOTE_MAX, validNote, notesInWindow, HEATING_TANKS, sameWeekLastSeason, heatingStory, gapShare, gapContext, sharpestWeek, lastMoveAsBig,
     AREAS, areaSeries, areaToday, seasonalNorm, seasonalStory,
-    heatGrid, heatStory, dieselGap, dieselGapStory,
+    heatGrid, heatStory, dieselGap, dieselGapStory, toCsv,
     CITY_COORDS, CENTRAL_WI, LOCAL_ONLY, projectWI, PRICE_BINS, priceBin, rankMetros, centralShare,
   };
 })();
